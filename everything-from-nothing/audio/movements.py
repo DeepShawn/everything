@@ -116,6 +116,14 @@ X(70,0.9,CR2,-.2); gliss(69.4,70.0,60,89,(0,2,4,5,7,9,10),0.45,65); rcrash(76.4,
 for e in range(16): [strings(76+e*.125,(45,57,61,64,69),0.09,(0.45+0.035*e)*(1 if e%4==0 else .75),0.01,0.06,(700,2200+220*e,1800),5)]
 for i,t in enumerate(BOLT): fx(t,thunder(4.2,sd(),1.0 if i%2==0 else .6),(0.95 if i<5 else 0.60)*(1 if i%2==0 else .6),(-1)**i*0.45)
 fx(76.2,riser(1.78,150,9000,1.3,2.3,sd(),True,33,57),0.55); roll(77.0,77.92,0.3,1.0,div0=32,div1=64,f=lambda t,v:(TKO(t,v*.5,TK2,rg.random()-.5),S(t,v*.55)))
+# ----- falling through the eye (76.75-78): the wall of cloud turns around us, so the wind goes round too; its howl climbs an octave on the dominant
+_s=SEED[0]; SEED[0]=7600; _r=np.random.default_rng(77); _n=int(1.27*SR); _t=76.75+T(_n); _u=(_t-76.75)/1.25; _e=ss(76.75,77.05,_t)*(.35+.65*_u**1.4)*(1-ss(77.985,78.02,_t)); _nz=noise(_n,7601); _y=np.zeros((2,_n))
+for m0,m1,q_,g in ((45,57,7,1.0),(52,64,9,.8),(57,69,10,.8),(64,76,12,.5)): _y+=svf(_nz,mtof(m0+(m1-m0)*_u**1.6)*(1+.012*np.sin(_t*23+m0)),q_,1)*g*1.3
+_y+=svf(noise(_n,7602),fc((0,500),(1.27,3800),n=_n),.8,1)*1.5+svf(noise(_n,7603),fc((0,5200),(1.27,8800),n=_n),.7,2)*.55*(.7+.3*_u); _w=(np.sin((_t-76.75)*(2.6+5.2*_u)*2.2)*.85+1)*np.pi/4
+fx(76.75,(np.tanh(_y*1.3)*_e*np.stack([np.cos(_w),np.sin(_w)])*1.41).astype(np.float32),0.62)
+for k in range(260): _tt=76.95+1.03*_r.random()**.8; mixin('fx',_tt,hat(0.006+.01*_r.random(),seed=7700+k%40),.05+.09*_r.random(),_r.random()*1.9-.95)     # rain on the lens
+for t,g,q_ in ((76.80,.55,-.6),(77.27,.5,.5),(77.71,.6,-.4),(77.86,.7,.6)): fx(t,thunder(2.2,sd(),1.0)[:,:int(1.9*SR)],g,q_)
+SEED[0]=_s
 # ===== IX. the city folds (78-96)
 fx(78,boom(3.5,130,34,1.0,sd(),0.5),0.80); X(78,1.0,CR2); PC=['Dm','Dm','Dm','Bb','F','C','Gm','DmF','BbA']; BP=[1,0,.7,.85,0,.8,.65,0,1,0,.7,.85,0,.9,.75,.9]; TOP={'Dm':(62,65,69),'Bb':(62,65,70),'F':(60,65,69),'C':(60,64,67),'Gm':(62,67,70),'DmF':(62,65,69),'A':(61,64,69)}
 for b,c in enumerate(PC):
