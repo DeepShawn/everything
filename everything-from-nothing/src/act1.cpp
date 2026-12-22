@@ -1,5 +1,6 @@
 // act1.cpp -- 0:00-0:48. One pixel -> a line -> its double -> a fabric -> three bodies tracing infinity -> one.
 #include "film.h"
+#include <unistd.h>
 void Orbit8::init(){ // Chenciner-Montgomery figure-eight, integrated for one period with RK4 (G=m=1)
   D s[12]={0.97000436,-0.24308753,-0.97000436,0.24308753,0,0, 0.46620368,0.43236573,0.46620368,0.43236573,-0.93240737,-0.86473146};
   auto acc=[](const D*q,D*o){ for(int i=0;i<6;i++)o[i]=q[6+i]; for(int i=0;i<3;i++){ D ax=0,ay=0; for(int j=0;j<3;j++)if(j!=i){ D dx=q[2*j]-q[2*i],dy=q[2*j+1]-q[2*i+1],r2=dx*dx+dy*dy,k=1/(r2*sqrt(r2)); ax+=dx*k;ay+=dy*k; } o[6+2*i]=ax;o[7+2*i]=ay; } };
@@ -13,7 +14,7 @@ static D body_rate(D t){ if(t<=T_INSP) return W0; D u=min((t-T_INSP)/(T_MERGE-T_
 const D DOUBLE_T[27]={0,1,2,2.5,3,3.5,4,4.25,4.5,4.75,5,5.25,5.5,5.75,6,6.25,6.5,6.75,7,7.25,7.5,7.75,8,8.25,8.5,8.75,9};
 static ispc::Cam cam1(D t){
   if(t<T_TWO){ // approach the pixel, whip back, drift round the string
-    D dist=t<T_ONE? 40*pow(1.35/40,ei(3.0,T_ONE,t,2.2)) : mix(1.35,kf(t,{{6,4.9},{7.4,4.4},{9.4,2.9},{10.7,3.3},{12,5.0}}),eo(T_ONE,T_ONE+0.8,t,4));
+    D dist=t<T_ONE? 40*pow(0.16/40,ei(2.2,T_ONE,t,1.25)) : mix(0.16,kf(t,{{6,4.9},{7.4,4.4},{9.4,2.9},{10.7,3.3},{12,5.0}}),eo(T_ONE,T_ONE+0.8,t,4));
     D yaw=kf(t,{{6.4,0},{8.2,0.62},{9.9,-0.85},{11.2,-0.12},{12,0}}), el=kf(t,{{6,0},{7.6,0.10},{9.7,0.36},{12,0.38}});
     V p(sin(yaw)*cos(el)*dist,sin(el)*dist,cos(yaw)*cos(el)*dist); return look(p,V(0,0,0),40,kf(t,{{6,0},{9,0.14},{10.6,-0.12},{12,0}}),dist,ss(7,8.6,t)*26); }
   if(t<T_THREE){ D u=t-T_TWO; // front view of "two", sink to the surface, fly, then soar
@@ -27,17 +28,23 @@ void act1(D t,Frame&f,ispc::Grade&g){
   const float white[3]={0.93f,0.94f,0.96f}, dim[3]={0.50f,0.53f,0.58f};
   SP.begin(f.W,f.H);
   if(t<T_ONE+0.02){ // --- the pixel itself: an area light, integrated analytically by dense sampling
-    D dist=len(V(cam.pos[0],cam.pos[1],cam.pos[2])); D fp=cam.focal*0.5*f.H; D half=max(0.0200*fp/dist,0.5*S*1.5); D cx=f.W*.5,cy=f.H*.5; D on=t<0.5?0:1; D br=(1.6+0.6*exp(-(t-0.5)*3))*on; 
-    int x0=floor(cx-half-1),x1=ceil(cx+half+1),y0=floor(cy-half-1),y1=ceil(cy+half+1); for(int y=max(y0,0);y<min(y1+1,f.H);y++)for(int x=max(x0,0);x<min(x1+1,f.W);x++){ D ox=cl(min(x+1.0,cx+half)-max((D)x,cx-half)),oy=cl(min(y+1.0,cy+half)-max((D)y,cy-half)); for(int k=0;k<3;k++)f.p(k)[y*f.W+x]+=ox*oy*br; }
+    D dist=len(V(cam.pos[0],cam.pos[1],cam.pos[2])); D fp=cam.focal*0.5*f.H; D half=max(0.0200*fp/dist,0.5*S*1.5); D cx=f.W*.5,cy=f.H*.5; D on=t<0.5?0:1; D br=(1.6+0.6*exp(-(t-0.5)*3)+3.0*ss(5.85,6.0,t))*on;
+    // "inside it, everything": as we close in, the pixel turns out to be a screen, running the whole film in two and a half seconds
+    static const uint8_t*TH=0; static int TN=-1; if(TN<0){ TN=0; if(!access((g_dir+"thumbs.bin").c_str(),R_OK)){ size_t sz; TH=(const uint8_t*)mapfile(g_dir+"thumbs.bin",&sz); TN=sz/(216*216*3); } }
+    D kI=TN>100?ss(3.0,9.0,half/S)*(1-ss(5.84,5.97,t)):0; const uint8_t*I=TH+(size_t)max(0,min(TN-1,(int)(mix(8.0,157.0,pow(cl((t-3.7)/(5.95-3.7)),1.0))*15)))*216*216*3;
+
+    int x0=floor(cx-half-1),x1=ceil(cx+half+1),y0=floor(cy-half-1),y1=ceil(cy+half+1); for(int y=max(y0,0);y<min(y1+1,f.H);y++)for(int x=max(x0,0);x<min(x1+1,f.W);x++){ D ox=cl(min(x+1.0,cx+half)-max((D)x,cx-half)),oy=cl(min(y+1.0,cy+half)-max((D)y,cy-half)); D C[3]={br,br,br}; if(kI>0){ D c[3]={0,0,0}; for(int q=0;q<4;q++){ D uu=(x+0.25+0.5*(q&1)-cx+half)/(2*half),vv=(y+0.25+0.5*(q>>1)-cy+half)/(2*half); int iu=max(0,min(215,(int)(uu*216))),iv=max(0,min(215,(int)(vv*216))); const uint8_t*T=I+(iv*216+iu)*3; for(int e=0;e<3;e++){ D z=T[e]/255.0; c[e]+=0.25*(0.30*z*z+0.95*z*z*z); } } for(int e=0;e<3;e++) C[e]=mix(br,c[e]*2.1+0.02,kI); }
+      for(int k=0;k<3;k++)f.p(k)[y*f.W+x]+=ox*oy*C[k]; }
     g.bloom=0.10f; }
   if(t>=T_ONE&&t<T_TWO){ ispc::StringP p; memset(&p,0,sizeof p); D u=t-T_ONE; p.t=u; p.L=mix(0.04,3.2,eo(0,0.42,u,5)); p.thick=mix(0.020,0.0016,eo(0,0.35,u,4)); p.spinrate=1.1; p.strobe=0.45*ss(0.5,1.2,u); p.col[0]=p.col[1]=p.col[2]=1; p.endglow=2.0; 
     struct{D t;int m;D a;D d;} md[]={{0.5,1,0.66,0.8},{1.0,2,0.58,0.75},{1.5,3,0.50,0.75},{2.0,4,0.44,0.8},{2.5,5,0.40,0.8},{3.0,6,0.37,0.8},{3.5,7,0.34,0.8},{4.0,8,0.32,0.8},{4.5,9,0.30,0.8}}; D tot=0;
     for(auto&q:md){ D e=u<q.t?0:(1-exp(-(u-q.t)*14))*exp(-max(0.0,u-q.t-0.35)/q.d); e*=1-ss(5.2,5.9,u); p.amp[q.m]=q.a*e; tot+=p.amp[q.m]; }
-    uint64_t N=(uint64_t)(30e6*g_q*px2)+400000; D bright=1.7*(1+9.0*sat(tot*1.2))*(1+4*exp(-u*5)); p.weight=bright*1900*S*1.3/N; if(S<1)p.weight*=1; SP.run(N,[&](uint32_t a,int n,ispc::Splats&o){ ispc::k_string(a,n,p,v,o); }); g.streak=0.10f+0.6f*exp(-u*3.2); }
+    p.hue=ss(0.55,1.6,u)*(1-ss(5.15,5.7,u)); { D k=(u-0.5)/0.5,a=(k-floor(k))*0.5; if(u>0.5&&u<5.2){ p.pulse=6.4*a; p.pulsea=9*exp(-a*3.4); } }
+    uint64_t N=(uint64_t)(30e6*g_q*px2)+400000; D bright=1.7*(1+24.0*sat(tot*1.2)*(1-0.35*ss(5.1,5.8,u)))*(1+4*exp(-u*5)); p.weight=bright*1900*S*1.3/N; if(S<1)p.weight*=1; SP.run(N,[&](uint32_t a,int n,ispc::Splats&o){ ispc::k_string(a,n,p,v,o); }); g.streak=0.10f+0.6f*exp(-u*3.2); }
   if(t>=T_TWO&&t<T_MERGE+0.02){ D u=(t-T_TWO)/BEAT; int k=0; while(k<27&&u>=DOUBLE_T[k])k++; D since=(u-DOUBLE_T[max(k-1,0)])*BEAT; D dur=k<=3?0.42:(k<=6?0.24:0.12); D split=eo(0,dur,since,3.2);
     ispc::SheetP p; memset(&p,0,sizeof p); int kk=min(k,14); p.k=kk; p.split=k>14?1:split; D s0=0.95; p.spacing0=kk<=6?s0:s0*64/pow(2,kk); D prev=kk-1<=6?s0:s0*64/pow(2,kk-1); p.spread=kk==1?0:prev; p.t=t-T_TWO; 
     p.X=mix(3.2,70,ei(1.0,2.8,t-T_TWO,2)); p.logsample=k>=5; p.dcam=cam.pos[2]; p.rowspan=130; D asp=(D)f.W/f.H; p.tanh_=asp/cam.focal*1.35; p.camx=cam.pos[0]*0.6;
-    p.amp=0.34*ss(1.8,4.0,t-T_TWO)*(1-ss(6.5,8.5,t-T_TWO)); p.wavek=2.6; p.wavespd=3.6; p.front=max(0.0,(t-T_TWO-1.6))*13; p.swell=0.34*ss(2.6,4.4,t-T_TWO)*(1-0.9*ss(6.6,9,t-T_TWO)); { D uu=t-T_TWO; auto I=[](D x,D a,D b){ D q=cl((x-a)/(b-a)); return x<a?0.0:(q*q*q-q*q*q*q*0.5)*(b-a)+(x>b?x-b:0.0); }; p.scroll=12.0*(I(uu,2.6,4.2)-I(uu,5.6,8.2)); } p.crest=2.2;
+    p.amp=0.34*ss(1.8,4.0,t-T_TWO)*(1-ss(6.5,8.5,t-T_TWO)); p.wavek=2.6; p.wavespd=3.6; p.front=max(0.0,(t-T_TWO-1.6))*13; p.swell=0.34*ss(2.6,4.4,t-T_TWO)*(1-0.9*ss(6.6,9,t-T_TWO)); { D uu=t-T_TWO; auto I=[](D x,D a,D b){ D q=cl((x-a)/(b-a)); return x<a?0.0:(q*q*q-q*q*q*q*0.5)*(b-a)+(x>b?x-b:0.0); }; p.scroll=12.0*(I(uu,2.6,4.2)-I(uu,5.6,8.2)); } p.crest=2.2; { D uu=t-T_TWO; p.irid=0.92*ss(2.4,3.9,uu)*(1-ss(6.7,8.3,uu)); p.sky=kf(uu,{{4.45,0.0},{4.62,0.9},{5.1,3.1},{6.0,4.3},{7.2,6.2},{8.5,7.5}}); p.skyw=1.0*ss(4.48,4.62,uu)*(1-ss(6.6,7.6,uu)); }
     p.colA[0]=0.10;p.colA[1]=0.17;p.colA[2]=0.34; p.colB[0]=1.0;p.colB[1]=1.0;p.colB[2]=1.05; 
     D flat=1-ss(1.4,3.4,t-T_TWO); for(int i=0;i<3;i++)p.colA[i]=mix(p.colA[i],1.0,flat);
     D kn=k; uint64_t N=(uint64_t)(min(8e6*pow(1.35,kn),64e6)*g_q*px2)+300000; 

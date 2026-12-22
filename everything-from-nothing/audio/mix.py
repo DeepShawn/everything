@@ -84,7 +84,12 @@ fad=np.interp(tm,xs,ys); print('fader dB:',' '.join(f'{n}{ys[2*i]:+.0f}' for i,(
 # ---- master: subsonic filter, mono lows, air, glue, saturation, look-ahead limiting
 mix=hp(mix,24,.6); mid=(mix[0]+mix[1])*.5; sid=(mix[0]-mix[1])*.5; sid=hp(np.stack([sid,sid]),130,.6)[0]*.92; mix=np.stack([mid+sid,mid-sid]); mix=mix+hp(mix,6500,.6)*.40+hp(mix,2200,.5)*.16+svf(mix,np.full(N,92.0),.9,1)*.26-svf(mix,np.full(N,330.0),.8,1)*.14
 pre=float(os.environ.get('DRIVE','1.0')); mix=mix*pre; e=follow(np.maximum(np.abs(mix[0]),np.abs(mix[1])),.010,.14); th=.52; gr=np.where(e>th,(th+(e-th)/1.8)/np.maximum(e,1e-9),1.0); mix=mix*gr.astype(np.float32)
-mix=lp(np.tanh(mix*.80)/.80,19000,.7); out=limiter(mix.astype(np.float32),truepeak(mix),db(-1.5),.004,.08); f=np.ones(N,np.float32); f[-int(.4*SR):]=np.linspace(1,0,int(.4*SR))**2; out*=f; print('master %.1fs'%(time.time()-t0),flush=True)
+mix=lp(np.tanh(mix*.80)/.80,19000,.7); out=limiter(mix.astype(np.float32),truepeak(mix),db(-1.5),.004,.08); f=np.ones(N,np.float32); f[-int(.4*SR):]=np.linspace(1,0,int(.4*SR))**2; out*=f;
+# "inside it, everything": while the opening pixel runs the whole film (3.7-5.95 s), each picture is heard through a 1/30 s splinter of the finished score, cut from that same moment
+g_=int(SR/30); wn=np.hanning(g_); bl=np.zeros((2,int(2.25*SR)+g_),np.float32)
+for k in range(135): u_=k/135; i=int((8+149*u_)*SR); a_=int(k*SR/60); sg=out[:,i:i+g_]; bl[:,a_:a_+g_]+=sg/(np.sqrt((sg**2).mean())+.03)*wn*(.012+.15*u_**2.0)
+bl=hp(bl,170); q_=int(2.25*SR); bl[:,q_-int(.05*SR):q_]*=np.linspace(1,0,int(.05*SR)); i=int(3.7*SR); out[:,i:i+q_]+=bl[:,:q_]
+print('master %.1fs'%(time.time()-t0),flush=True)
 L,mom=lufs(out); print('integrated %.1f LUFS, peak %.2f dBFS, max momentary %.1f, crest %.1f dB, limiting >3dB %.1f%%'%(L,20*np.log10(np.abs(out).max()),mom.max(),20*np.log10(np.abs(out).max()/np.sqrt((out**2).mean())),100*np.mean(20*np.log10(np.maximum(1e-9,np.abs(mix).max(0)))>1.7)))
 def rowf(s):
     n,a,b,_=s; i,j=int(a*SR),int(b*SR); seg=out[:,i:j]; lm=mom[int(a*10):max(int(a*10)+1,int(b*10)-4)]; sp=np.abs(np.fft.rfft(seg.mean(0)*np.hanning(j-i)))**2; fr=np.fft.rfftfreq(j-i,1/SR); tot=sp.sum()+1e-20; bd=[10*np.log10(sp[(fr>=x)&(fr<y)].sum()/tot+1e-9) for x,y in ((20,60),(60,150),(150,500),(500,2000),(2000,6000),(6000,20000))]; w=np.corrcoef(seg[0],seg[1])[0,1]
