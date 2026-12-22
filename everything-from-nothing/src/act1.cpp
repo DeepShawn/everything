@@ -21,7 +21,7 @@ static ispc::Cam cam1(D t){
     D el=kf(u,{{0,0.38},{1.4,0.34},{3.0,0.15},{4.6,0.085},{6.3,0.30},{8,0.60}}), dist=kf(u,{{0,5.0},{2,5.4},{4.6,5.6},{6.3,8.6},{8,8.2}}), yaw=kf(u,{{0,0},{2.4,0.0},{4.6,0.16},{8,0.55}});
     V tg(0,kf(u,{{0,0},{3.2,0.45},{4.8,0.5},{8,0}}),kf(u,{{0,0},{3.4,-1.5},{8,0}})); V p=V(sin(yaw)*cos(el)*dist,sin(el)*dist,cos(yaw)*cos(el)*dist); return look(p,tg,mix(40,52,ss(2.5,4.5,u)*(1-ss(6,8,u))),kf(u,{{2.4,0},{4.4,0.09},{5.8,-0.08},{8,-0.05}}),len(p-tg),mix(20,34,ss(2,5,u))); }
   D u=t-T_THREE; D el=kf(u,{{0,0.60},{2,0.26},{4,0.38},{6.3,1.48},{8,1.30},{10,0.98}}), dist=kf(u,{{0,8.2},{2,6.1},{4,6.3},{6.3,9.0},{8.3,7.4},{9.95,3.2}}), yaw=u<6.3?kf(u,{{0,0.55},{2.7,1.9},{6.3,6.12}}):kf(u,{{6.3,6.12},{8,6.26},{10,6.66}});
-  V p(sin(yaw)*cos(el)*dist,sin(el)*dist,cos(yaw)*cos(el)*dist); D q=ei(8.0,10,u,3)*0.03; p=p+V(sin(u*71)*q,sin(u*83+1)*q,sin(u*97+2)*q); return look(p,V(0,0.1,0),40,kf(u,{{0,-0.05},{3,0.10},{6.3,0},{10,-0.25}}),dist,24); }
+  V p(sin(yaw)*cos(el)*dist,sin(el)*dist,cos(yaw)*cos(el)*dist); D q=ei(8.0,10,u,3)*0.03; p=p+V(sin(u*71)*q,sin(u*83+1)*q,sin(u*97+2)*q); return look(p,V(0,0.1*ss(0,1.6,u),0),40,kf(u,{{0,-0.05},{3,0.10},{6.3,0},{10,-0.25}}),dist,mix(34,24,ss(0,1.6,u))); } /* starts exactly where the sea's camera stopped */
 
 // "inside it, everything": the pixel turns out to be a screen running this film; we fall into it, into the core of its galaxy, until its own pixels appear, and into one of those
 static D psize(D t){ return pow(10,kf(t,{{2.2,0.176},{3.0,0.60},{3.7,1.32},{4.2,1.86},{4.7,2.30},{5.1,2.62},{5.42,3.02},{5.66,3.62},{5.85,4.55},{6.0,5.65}})); } // its edge, px at 1080p
