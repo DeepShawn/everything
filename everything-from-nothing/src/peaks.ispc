@@ -20,9 +20,9 @@ static noinline vec3 skycol(const uniform PeakP &p,vec3 rd,uniform vec3 L){ floa
   return c*(1-0.92f*p.storm); }
 static inline float hg(float mu,uniform float g){ return (1-g*g)*0.0795775f/pow(1+g*g-2*g*mu,1.5f); }
 static noinline float tshadow(vec3 q,uniform vec3 L,uniform int n){ float s=1; float t=0.10f; for(uniform int i=0;i<n;i++){ vec3 r=q+L*t; float d=r.y-terrain(V2(r.x,r.z),4); s=min(s,0.5f+7.0f*d/t); if(s<0) break; t*=1.62f; } return sat(s); }
-export void peaks_tile(const uniform PeakP &p,uniform int x0,uniform int y0,uniform int x1,uniform int y1,uniform float out[],uniform float mv[]){
-  uniform int N=p.W*p.H; uniform float asp=(uniform float)p.W/p.H; uniform vec3 L=UV3(p.sun),O=UV3(p.cam.pos); uniform float pix=2.0f/(p.H*p.cam.focal); uniform vec3 SC=UV3(1.0f,0.52f,0.23f)*7.5f*(1-0.97f*p.storm);
-  foreach_tiled(y=y0...y1,x=x0...x1){ vec3 acc=V3(0); float t00=60; for(uniform int s=0;s<p.spp;s++){ float jx=fract(ign(x,y,p.frame)+0.754877666f*s)-0.5f,jy=fract(ign(x+17.0f,y+59.0f,p.frame)+0.569840296f*s)-0.5f; vec3 rd=camray(p.cam,((x+0.5f+jx)*2.0f/p.W-1)*asp,1-(y+0.5f+jy)*2.0f/p.H); float jt=fract(ign(x+41.0f,y+13.0f,p.frame)+0.618034f*s); float mu=dot(rd,L);
+// one camera sample: colour, and the distance that carries most of it
+static noinline vec3 sample1(const uniform PeakP &p,vec3 rd,float jt,float &t00){
+  uniform vec3 L=UV3(p.sun),O=UV3(p.cam.pos); uniform float pix=2.0f/(p.H*p.cam.focal); uniform vec3 SC=UV3(1.0f,0.52f,0.23f)*7.5f*(1-0.97f*p.storm); float mu=dot(rd,L);
       // terrain
       uniform float MX=60; float t=0.02f; bool hit=false; if(true){ float ymax=6.2f; float te=MX; if(rd.y>0) te=min(te,max((ymax-O.y)/max(rd.y,1e-4f),0.0f)); else if(O.y>ymax) t=max(t,(ymax-O.y)/rd.y); 
         for(uniform int i=0;i<(uniform int)p.steps;i++){ vec3 q=O+rd*t; float h=terrain(V2(q.x,q.z),6); float d=q.y-h; if(d<0.0011f*t){ hit=true; break; } t+=max(0.40f*d,0.0010f*t); if(t>te) break; if(q.y<0.6f) break; } }
@@ -33,7 +33,7 @@ export void peaks_tile(const uniform PeakP &p,uniform int x0,uniform int y0,unif
         // spindrift: snow blown off the ridges, lit from behind
         }
       else c=skycol(p,rd,L);
-      if(s==0) t00=tm;
+      t00=tm;
       // clouds
       vec3 S=V3(0); float T=1; float ct=0,cw=0; { float yt=p.top+1.35f; float a=0.0f,b=tm; if(O.y>yt){ if(rd.y>=0) b=-1; else a=(yt-O.y)/rd.y; } else if(rd.y>0) b=min(b,(yt-O.y)/max(rd.y,1e-4f)); 
         if(b>a){ float tt=a+(0.010f+0.004f*a)*jt; float ph=0.62f*hg(mu,0.72f)+0.38f*hg(mu,-0.18f), ph2=hg(mu,0.30f); for(uniform int i=0;i<92;i++){ vec3 q=O+rd*tt; float dt; float d=dens(p,q,4); if(d>0){ dt=max(0.016f,0.0075f*tt); float sg=min(d*30.0f,26.0f)*(0.65f+0.35f*(1-p.storm)); 
@@ -44,10 +44,23 @@ export void peaks_tile(const uniform PeakP &p,uniform int x0,uniform int y0,unif
                 float a_=1-exp(-sg*dt); S=S+li*(T*a_); ct+=tt*T*a_; cw+=T*a_; T*=1-a_; if(T<0.012f){ T=0; break; } }
               else dt=max(max(-d*0.55f,0.018f),0.0080f*tt); 
               tt+=dt; if(tt>b) break; } } }
-      if(cw>0.3f&&s==0) t00=ct/cw;
+      if(cw>0.3f) t00=ct/cw;
       // aerial perspective
       float fg=1-exp(-tm*0.020f); vec3 hc=skycol(p,normalize(V3(rd.x,0.03f,rd.z)),L); if(hit) c=mix(c,hc,fg); float fc=cw>0?1-exp(-(ct/max(cw,1e-3f))*0.0185f):0.0f; S=mix(S,hc*(1-T),fc); c=c*T+S; c=c+UV3(1.0f,0.45f,0.18f)*(p.hz*pow(max(mu,0.0f),5.0f)*0.10f*(1-p.storm));
-      acc=acc+c; }
-    acc=acc*(p.expo/p.spp)+V3(p.white); int i=y*p.W+x; out[i]+=acc.x; out[N+i]+=acc.y; out[2*N+i]+=acc.z; vec3 rd=camray(p.cam,((x+0.5f)*2.0f/p.W-1)*asp,1-(y+0.5f)*2.0f/p.H); float vx,vy; motionv(p.camA,p.camB,O+rd*t00,p.W,p.H,vx,vy); mv[i]=vx;mv[N+i]=vy; } }
+      return c; }
+static inline vec3 pxray(const uniform PeakP &p,float x,float y,float jx,float jy){ uniform float asp=(uniform float)p.W/p.H; return camray(p.cam,((x+0.5f+jx)*2.0f/p.W-1)*asp,1-(y+0.5f+jy)*2.0f/p.H); }
+export void peaks_tile(const uniform PeakP &p,uniform int x0,uniform int y0,uniform int x1,uniform int y1,uniform float out[],uniform float mv[]){
+  uniform int N=p.W*p.H; uniform vec3 O=UV3(p.cam.pos);
+  foreach_tiled(y=y0...y1,x=x0...x1){ float t00=60; float jt=fract(ign(x+41.0f,y+13.0f,p.frame)); vec3 c=sample1(p,pxray(p,x,y,0,0),jt,t00)*p.expo+V3(p.white);
+    int i=y*p.W+x; out[i]=c.x; out[N+i]=c.y; out[2*N+i]=c.z; vec3 rd=pxray(p,x,y,0,0); float vx,vy; motionv(p.camA,p.camB,O+rd*t00,p.W,p.H,vx,vy); mv[i]=vx;mv[N+i]=vy; } }
+// adaptive antialiasing: which pixels sit on an edge?
+export uniform int peaks_edges(const uniform PeakP &p,uniform int y,const uniform float f[],uniform int idx[]){
+  uniform int N=p.W*p.H,n=0; if(y<1||y>=p.H-1) return 0; foreach(x=1...p.W-1){ int i=y*p.W+x; float lo=1e9f,hi=0; for(uniform int k=0;k<5;k++){ int j=i+(k==1?-1:k==2?1:k==3?-p.W:k==4?p.W:0); 
+      #pragma ignore warning(perf)
+      float l=f[j]*0.25f+f[N+j]*0.6f+f[2*N+j]*0.15f; l=l/(1+l); lo=min(lo,l); hi=max(hi,l); }
+    if(hi-lo>0.045f) n+=packed_store_active(&idx[n],i); } return n; }
+export void peaks_refine(const uniform PeakP &p,const uniform int idx[],uniform int n,uniform int extra,uniform float col[]){
+  foreach(k=0...n){ int i=idx[k]; int y=i/p.W,x=i-y*p.W; vec3 acc=V3(0); for(uniform int s=0;s<extra;s++){ float jx=fract(ign(x,y,p.frame)+0.754877666f*(s+1))-0.5f,jy=fract(ign(x+17.0f,y+59.0f,p.frame)+0.569840296f*(s+1))-0.5f; float jt=fract(ign(x+41.0f,y+13.0f,p.frame)+0.618034f*(s+1)); float t0; vec3 c=sample1(p,pxray(p,x,y,jx*1.25f,jy*1.25f),jt,t0)*p.expo+V3(p.white); float w=1.0f/(1+0.25f*(c.x+c.y+c.z)); acc=acc+c*w; col[3*n+k]=(s==0?0.0f:col[3*n+k])+w; }
+    col[k]=acc.x; col[n+k]=acc.y; col[2*n+k]=acc.z; } }
 export uniform float peak_h(uniform float x,uniform float z){ float h=terrain(V2(x,z),7); return extract(h,0); }
 export uniform float peak_top(const uniform PeakP &p,uniform float x,uniform float z){ float h=ctop(p,V2(x,z)); return extract(h,0); }
