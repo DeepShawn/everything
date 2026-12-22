@@ -1,6 +1,6 @@
 #!/bin/bash
 # make_all.sh -- from nothing to everything. about 8 hours on 4 cores with AVX-512; needs ~14 GB RAM and ~25 GB disk.
-set -e; cd "$(dirname "$0")/.."; mkdir -p build out
+set -e; cd "$(dirname "$0")/.."; mkdir -p build
 ./build.sh; python3 tools/make_text.py build/text.bin src/captions.py; python3 tools/make_signs.py build/signs.bin
 [ -f build/cosmo.bin ]  || build/film --bake cosmo 256      # 16.7 M particles under gravity
 [ -f build/galaxy.bin ] || build/film --bake galaxy 27      # 2^27 stars
@@ -13,5 +13,6 @@ tools/render.sh build/film 360 4560; tools/render.sh build/film 5760 9360       
 tools/render.sh build/film 4560 5760; tools/render.sh build/film 0 360; tools/thumbs.sh 9360; rm -f build/seg/0{4560,4680,4800,4920,5040,5160,5280,5400,5520,5640}.mkv build/seg/00{000,120,240}.mkv
 tools/render.sh build/film 4560 5760; tools/render.sh build/film 0 360; tools/render.sh build/film 9360 11280   # and once more, now that the screens can show the real film
 python3 tools/scan.py 0 11280                               # look at every frame: dead blocks, frozen or missing frames
+python3 tools/cuts.py 0 11280 20; python3 tools/flash.py 0 11280   # sudden changes; flashing after ITU-R BT.1702
 build/film --bake curve > audio/zoom.csv; python3 audio/score.py; python3 audio/mix.py
-tools/finish.sh out/Everything_From_Nothing_1080p60.mp4 3900 h264 224
+tools/deliver.sh                                            # one file below 100 MB, and the full-quality one in four parts
