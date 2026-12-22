@@ -14,7 +14,7 @@
 | 文件 | 规格 | 说明 |
 |---|---|---|
 | `Everything_From_Nothing_1080p60.mp4` | 1920×1080，60 fps，H.264 约 4.1 Mbps，AAC 256 kbps | 下载即可播放 |
-| `full_quality/` 里的四个分卷 | 1920×1080，60 fps，H.264 约 15.7 Mbps，AAC 320 kbps | 细节更足，尤其是分形、城市和片尾；先合并再播放 |
+| `full_quality/` 里的四个分卷 | 1920×1080，60 fps，H.264 约 15.7 Mbps，AAC 320 kbps，共 377 MB | 细节更足，尤其是分形、城市和片尾；先合并再播放 |
 
 合并完整画质版（在 `full_quality` 文件夹里执行）：
 
@@ -26,7 +26,7 @@ copy /b Everything_From_Nothing_1080p60_full.mp4.part1 + Everything_From_Nothing
 cat Everything_From_Nothing_1080p60_full.mp4.part{1..4} > Everything_From_Nothing_1080p60_full.mp4
 ```
 
-合并后的 SHA-256：随成片一起提交
+合并后的 SHA-256：`68877970d150ce50f134f56b451512113575feb02f6139f9138082202bba56c9`
 
 > **光敏提示**：片中有爆炸、闪电和高速掠过的强光（0:05–0:07、0:32、1:16–1:24、1:57–2:00、2:49–2:51 最密集）。光敏性癫痫患者请勿观看。建议全屏、戴耳机。
 
