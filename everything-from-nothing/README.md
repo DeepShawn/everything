@@ -13,7 +13,7 @@
 
 | 文件 | 规格 | 说明 |
 |---|---|---|
-| `Everything_From_Nothing_1080p60.mp4` | 1920×1080，60 fps，H.264 约 4.1 Mbps，AAC 256 kbps | 下载即可播放 |
+| `Everything_From_Nothing_1080p60.mp4` | 1920×1080，60 fps，H.264 约 4.1 Mbps，AAC 256 kbps，104 MB | 下载即可播放 |
 | `full_quality/` 里的四个分卷 | 1920×1080，60 fps，H.264 约 15.7 Mbps，AAC 320 kbps，共 377 MB | 细节更足，尤其是分形、城市和片尾；先合并再播放 |
 
 合并完整画质版（在 `full_quality` 文件夹里执行）：
