@@ -36,7 +36,10 @@ void zoom(D t,Frame&f,ispc::Grade&g){ static const char*M=0; static int TW,TH; s
     p.tree=ss(109,109.6,t)*(1-ss(114.35,115.7,t)); p.front=kf(t,{{109,0.45},{111.95,0.75}}); static const D FR[5]={0.75,2.15,3.8,6.0,16}; for(int k=0;k<4;k++) p.front+=(FR[k+1]-FR[k])*eo(112+0.5*k,112.47+0.5*k,t,3); // the tree grows with the four bells
     for(int k=0;k<4;k++){ D tb=(floor(t/BEAT)-k)*BEAT; p.puls[k]=0.6+(t-tb)*5.2; } p.inner=ss(111.6,112.6,t)*(1-ss(115.4,116.2,t)); p.beat=t/BEAT-floor(t/BEAT); p.ringg*=1-0.8*p.tree; D un=1-sss(110.6,114.3,t); p.twist+=0.85*un; p.roll-=0.7*un; }
   p.phi=kf(t,{{110,-1.42},{113.2,-1.41},{114.4,-1.36},{116.2,-1.22},{118.2,-1.42},{120.2,-1.66},{122.1,-1.86},{123.9,-1.74},{125.3,-2.12},{126.8,-2.20}}); p.flow=0.9*pow(ss(127.2,129.2,t),1.5);
-  { int r0=(int)((top-(h+0.72))/dl),r1=(int)((top-(h-2.5))/dl); r0=min(max(r0,0),TH-1);r1=min(max(r1,0),TH-1); D m=1e9; int st=max(1,(r1-r0)/64); for(int y=r0;y<=r1;y+=st)m=min(m,(D)mn[y]); if(m>1e8)m=0; p.mu0=m-14; }
+  { // colour is counted from the shallowest water in view; averaged over a quarter of a second so that it never flips between two frames
+    auto shallow=[&](D q){ D hq=zoom_log10(q)*LN; int r0=(int)((top-(hq+0.72))/dl),r1=(int)((top-(hq-2.5))/dl); r0=min(max(r0,0),TH-1);r1=min(max(r1,0),TH-1); D m=1e9; int st=max(1,(r1-r0)/64); for(int y=r0;y<=r1;y+=st)m=min(m,(D)mn[y]); return m>1e8?0.0:m; };
+    D a=0,wt=0; for(int k=-7;k<=7;k++){ D w=8-abs(k); a+=w*shallow(t+k/60.0); wt+=w; } p.mu0=a/wt-14; }
+  p.calm=0.92*ss(2.0,5.2,fabs(zoom_log10(t+0.03)-zoom_log10(t-0.03))/0.06); // the faster the dive, the deeper the water: enamel opens only when it slows down
   p.sig=1-sss(126.5,127.9,t); p.ringw=exp(h)/IS; p.nb=250; memcpy(p.b,bb,sizeof bb); if(p.sig<1){ D n=mix(5,240,pow(p.sig,1.4)); p.nb=min(250,(int)(n*1.6)+4); for(int m=1;m<256;m++)p.b[m]=bb[m]*exp(-pow(m/n,2)); } p.drag=2.2*pow(ss(126.9,129.0,t),2)*4;
   tiles(f.W,f.H,32,16,[&](int a,int b,int c,int e){ ispc::zoom_tile(p,a,b,c,e,f.c.data()); });
   g.bloom=0.13; g.streak=0.03; g_streakThr=2.5; g.contrast=1.30; g.sat=1.12; g.vignette=0.55; g.ca=0.0022; }

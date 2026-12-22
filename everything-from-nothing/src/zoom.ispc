@@ -2,7 +2,7 @@
 // (Douady-Hubbard: outside of M = outside of a disc) turns the last island into a perfect black circle.
 #include "common.isph"
 struct ZTex { float mu; unsigned int16 de; unsigned int16 an; };
-struct ZoomP { const uniform ZTex *uniform T; int TW,TH; float top,dl; float h,h1; int W,H,frame,spp; float roll,twist,t,cyc,lx,ly,lz,expo; float gold[3],ink[3]; float sig; float phi; int nb; float b[256]; float drag; float glow; float pulse; float hot; float mu0; float vig; float ringw; float flow; float rings,ringg; float tree,front,cx,cy; float puls[4]; float inner; float beat; };
+struct ZoomP { const uniform ZTex *uniform T; int TW,TH; float top,dl; float h,h1; int W,H,frame,spp; float roll,twist,t,cyc,lx,ly,lz,expo; float gold[3],ink[3]; float sig; float phi; int nb; float b[256]; float drag; float glow; float pulse; float hot; float mu0; float vig; float ringw; float flow; float rings,ringg; float tree,front,cx,cy; float puls[4]; float inner; float beat; float calm; };
 static inline float enc_unused(float x){ return x; }
 // w with c_sig(w)=q, where c_sig(w)=w-1/2+sig*sum b_m w^-m ; q is relative to -1/2
 static inline vec2 cdiv(vec2 a,vec2 b){ float k=1/max(dot(b,b),1e-20f); return V2((a.x*b.x+a.y*b.y)*k,(a.y*b.x-a.x*b.y)*k); }
@@ -52,7 +52,7 @@ export void zoom_tile(const uniform ZoomP &p,uniform int x0,uniform int y0,unifo
       int R=clamp((int)floor(row),0,p.TH-1); int C=(int)floor(col); C=C%p.TW; if(C<0) C+=p.TW; const uniform ZTex *varying t=&p.T[(int64)R*p.TW+C]; float mu=t->mu; if(mu<0){ if(p.inner>0){ float rr=exp(lr+h); float cs,sn; sincos(th+rot,&sn,&cs); acc=acc+obsidian(p,V2(p.cx+rr*cs,p.cy+rr*sn),exp(h)*ih,rot)*p.inner; } continue; }
       float de=exp((float)(int)t->de*(28.0f/65535.0f)-24.0f); float an=(float)(int)t->an*(TAU/65536.0f)-rot; float depx=de*sqrt(r2)*0.5f*p.H; // distance to the set, in pixels
       float ed=pow(sat(depx*0.42f),0.42f); float hh=0.60f; float nx=cos(an),ny=sin(an); float k=rsqrt(1+hh*hh); float dl_=(nx*p.lx+ny*p.ly+hh*p.lz)*k; float hv=(nx*(p.lx-px*0.5f)+ny*(p.ly-py*0.5f)+hh*(p.lz+1.6f))*k*rsqrt(sqr(p.lx-px*0.5f)+sqr(p.ly-py*0.5f)+sqr(p.lz+1.6f)); float dif=max(dl_,0.0f); float sp=pow(max(hv,0.0f),36.0f);
-      float dm=max(mu-p.mu0,0.0f); float lg=log(dm+14.0f); vec3 enamel=pal(p,lg*p.cyc+p.phi); float wx=fract(lg*0.55f-p.t*0.5f); float wv=exp(-16.0f*wx)*smooth(0.0f,0.022f,wx);
+      float dm=max(mu-p.mu0,0.0f); float lg=log(dm+14.0f); vec3 enamel=pal(p,lg*p.cyc+p.phi); if(p.calm>0){ float cy=0.5f+0.5f*sin(TAU*(lg*p.cyc+p.phi)); enamel=mix(enamel,mix(V3(0.006f,0.018f,0.085f),V3(0.010f,0.075f,0.200f),cy),p.calm); } float wx=fract(lg*0.55f-p.t*0.5f); float wv=exp(-16.0f*wx)*smooth(0.0f,0.022f,wx);
       uniform float hs=1080.0f/p.H; float open=smooth(1.5f,26.0f,depx*hs); // wide water between the filaments
       float tn=0.5f+0.5f*sin(lg*4.6f+p.t*0.35f); vec3 metal=mix(V3(1.10f,0.50f,0.10f),V3(0.14f,0.42f,1.00f),smooth(0.45f,0.95f,tn)); float d3=dif*dif*dif*(1.5f-0.5f*dif);
       float ed2=ed*ed; vec3 cm=mix(V3(0.010f,0.008f,0.022f),metal,d3)*(0.05f+0.42f*ed+1.55f*ed2*ed)+mix(V3(1.0f,0.88f,0.66f),V3(0.8f,0.92f,1.1f),tn)*(sp*1.6f*ed*ed);
