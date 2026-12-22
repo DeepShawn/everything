@@ -1,7 +1,7 @@
 #!/bin/bash
 # make_all.sh -- from nothing to everything. about 5 hours on 4 cores with AVX-512; needs ~14 GB RAM and ~20 GB disk.
 set -e; cd "$(dirname "$0")/.."; mkdir -p build out
-./build.sh; python3 tools/make_text.py build/text.bin src/captions.py
+./build.sh; python3 tools/make_text.py build/text.bin src/captions.py; python3 tools/make_signs.py build/signs.bin
 [ -f build/cosmo.bin ]  || build/film --bake cosmo 256      # 16.7 M particles under gravity
 [ -f build/galaxy.bin ] || build/film --bake galaxy 27      # 2^27 stars
 [ -f build/sky.bin ]    || build/film --bake sky            # that galaxy seen from inside

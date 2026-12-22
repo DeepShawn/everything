@@ -59,7 +59,7 @@ struct Splatter { int W=0,H=0,nt=0; vector<float*> b; vector<ispc::Splats*> s;
 // post -----------------------------------------------------------------
 struct Post { int W=0,H=0; struct L{int w,h;vector<float>d;}; vector<L> lv; vector<float> bl,st; int sw=0,sh=0; vector<float> R,G,B;
   void init(int w,int h){ if(w==W&&h==H)return; W=w;H=h; lv.clear(); int a=w,b=h; for(int i=0;i<8;i++){ a=(a+1)/2;b=(b+1)/2; lv.push_back({a,b,vector<float>(3*a*b)}); if(a<8||b<8)break; } bl.resize(3*w*h); sw=lv[1].w;sh=lv[1].h; st.resize(3*sw*sh); R.resize(w*h);G=R;B=R; }
-  void run(Frame&f,const ispc::Grade&g,D streakThr=1.5,D streakLen=0.965,D bloomSpread=1.0){ init(f.W,f.H); int nl=lv.size();
+  void run(Frame&f,const ispc::Grade&g,D streakThr=1.5,D streakLen=0.965,D bloomSpread=1.0){ mend(f); init(f.W,f.H); int nl=lv.size();
     for(int i=0;i<nl;i++){ const float*s=i?lv[i-1].d.data():f.c.data(); int sw_=i?lv[i-1].w:W,sh_=i?lv[i-1].h:H; auto&d=lv[i]; par(3*d.h,[&](int j){ int k=j/d.h,y=j%d.h; ispc::down2_row(s+(size_t)k*sw_*sh_,sw_,sh_,d.d.data()+(size_t)k*d.w*d.h,d.w,y); }); }
     if(g.streak>0){ st=lv[1].d; D dec=pow(streakLen,480.0/sw); par(3*sh,[&](int j){ int k=j/sh,y=j%sh; float kk[3]={0.55f,0.8f,1.35f}; ispc::streak_row(st.data()+(size_t)k*sw*sh+(size_t)y*sw,sw,(float)(dec+(1-dec)*(k==2?0.35:0.0)),(float)streakThr,kk[k]); }); }
     // accumulate from coarse to fine; wider kernels get weight^level
@@ -67,7 +67,12 @@ struct Post { int W=0,H=0; struct L{int w,h;vector<float>d;}; vector<L> lv; vect
     for(int i=nl-2;i>=0;i--){ auto&s=lv[i+1];auto&d=lv[i]; float ks=1,kd=w[i]; if(i==nl-2){ for(auto&x:s.d)x*=w[nl-1]; } par(3*d.h,[&](int j){ int k=j/d.h,y=j%d.h; ispc::up2_row(s.d.data()+(size_t)k*s.w*s.h,s.w,s.h,d.d.data()+(size_t)k*d.w*d.h,d.w,d.h,y,kd,ks); }); }
     float inv=1/sum; par(3*H,[&](int j){ int k=j/H,y=j%H; ispc::up2_row(lv[0].d.data()+(size_t)k*lv[0].w*lv[0].h,lv[0].w,lv[0].h,bl.data()+(size_t)k*W*H,W,H,y,0,inv); });
     par(H,[&](int y){ ispc::grade_row(f.c.data(),bl.data(),st.data(),sw,sh,W,H,y,g,&R[y*W],&G[y*W],&B[y*W]); }); }
-  static void blur(Frame&f,int taps=28,D maxlen=0.22){ f.tmp.resize(f.c.size()); par(f.H,[&](int y){ ispc::vblur_row(f.c.data(),f.mv.data(),f.W,f.H,y,g_frame,taps,(float)(maxlen*f.H),f.tmp.data()); }); f.c.swap(f.tmp); f.mb=false; }
+  // one NaN would become a black hole a thousand pixels wide once the bloom has seen it. Integer tests, because fast-math believes NaN does not exist.
+  static void mend(Frame&f){ const size_t N=(size_t)f.W*f.H; const int W=f.W,H=f.H; std::atomic<int> bad{0}; auto nf=[](const float*q){ uint32_t u; memcpy(&u,q,4); return (u&0x7F800000u)==0x7F800000u; };
+    par(H,[&](int y){ uint32_t any=0; for(int k=0;k<3;k++){ const uint32_t*q=(const uint32_t*)(f.c.data()+k*N+(size_t)y*W); for(int x=0;x<W;x++) any|=(q[x]&0x7F800000u)==0x7F800000u; } for(int k=0;k<2;k++) if(f.mv.size()>=2*N){ float*q=f.mv.data()+k*N+(size_t)y*W; for(int x=0;x<W;x++) if(nf(q+x)) q[x]=0; } if(!any) return;
+      for(int x=0;x<W;x++){ size_t i=(size_t)y*W+x; if(!nf(&f.c[i])&&!nf(&f.c[N+i])&&!nf(&f.c[2*N+i])) continue; bad++; for(int k=0;k<3;k++){ float s=0; int n=0; for(int e=1;e<4&&!n;e++) for(int d=0;d<4;d++){ int X=x+(d==0?e:d==1?-e:0),Y=y+(d==2?e:d==3?-e:0); if(X<0||Y<0||X>=W||Y>=H) continue; float v; memcpy(&v,&f.c[k*N+(size_t)Y*W+X],4); if(!nf(&v)){ s+=v; n++; } } f.c[k*N+i]=n?s/n:0; } } });
+    if(bad) fprintf(stderr,"mended %d px\n",(int)bad); }
+  static void blur(Frame&f,int taps=28,D maxlen=0.22){ mend(f); f.tmp.resize(f.c.size()); par(f.H,[&](int y){ ispc::vblur_row(f.c.data(),f.mv.data(),f.W,f.H,y,g_frame,taps,(float)(maxlen*f.H),f.tmp.data()); }); f.c.swap(f.tmp); f.mb=false; }
   void rgb8(vector<uint8_t>&o){ o.resize(3*W*H); par(H,[&](int y){ ispc::rgb8_row(&R[y*W],&G[y*W],&B[y*W],W,&o[3*y*W]); }); }
   void yuv10(vector<uint16_t>&o){ o.resize(W*H*3/2); par(H,[&](int y){ ispc::luma10_row(&R[y*W],&G[y*W],&B[y*W],W,&o[y*W]); }); par(H/2,[&](int y){ ispc::chroma10_row(&R[2*y*W],&G[2*y*W],&B[2*y*W],W,&o[W*H+y*(W/2)],&o[W*H+W*H/4+y*(W/2)]); }); } };
 // text -----------------------------------------------------------------

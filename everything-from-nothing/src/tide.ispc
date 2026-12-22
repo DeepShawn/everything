@@ -27,7 +27,7 @@ static inline bool image(const uniform TideP &p,float Phi,float r,float &psi,flo
   F=sin(psi)*up*up*up*sqrt(1+slope*slope)/(max(abs(sin(Phi)),0.012f)*dudpsi); return true; }
 export void k_tide(uniform uint i0,uniform int n,const uniform TideP &p,uniform Splats &o){
   uniform vec3 cp=UV3(p.cam.pos); uniform float rc=length(cp); uniform vec3 up=cp*(1/rc); uniform float fp=p.cam.focal*0.5f*p.H; uniform vec3 C0=UV3(p.X0),Vc=UV3(p.V0); uniform vec3 ax=normalize(cross(C0,Vc));
-  foreach(i=0...n){ vec3 axv=ax; vec3 upv=up; vec3 cpv=cp; vec3 C0v=C0; vec3 Vcv=Vc; uint id=i0+i; uint ie=rnd(id,33)<p.ember?(id&0xFFFFFF00U)+77:id; float u=weyl(ie,WA),ct=2*weyl(ie,WB)-1,ph=TAU*weyl(ie,WC); float st=sqrt(max(1-ct*ct,0.0f)); vec3 e=V3(st*cos(ph),ct,st*sin(ph)); float rr=pow(u,0.40f); float cw=1; 
+  foreach(i=0...n){ vec3 axv=ax; vec3 upv=up; vec3 cpv=cp; vec3 C0v=C0; vec3 Vcv=Vc; uint id=i0+i; uint ie=rnd(id,33)<p.ember?(id&0xFFFFFF00U)+77:id; float u=weyl(ie,WA),ct=2*weyl(ie,WB)-1,ph=TAU*weyl(ie,WC); float st=sqrt(max(1-ct*ct,0.0f)); vec3 e=V3(st*cos(ph),ct,st*sin(ph)); float rr=pow(max(u,0.0f),0.40f); float cw=1; 
     if(rnd(ie,41)<0.16f){ float fl=pnoise(e*3.1f+V3(5.0f))+0.5f*pnoise(e*8.3f+V3(1.0f)); float ex=pow(rnd(ie,42),2.2f)*(0.25f+2.2f*sqr(sat(0.35f+1.3f*fl))); rr=1+ex; cw=p.corona*exp(-ex*1.2f); } // corona and prominences
     vec3 d0=e*rr;
     float n1=fbm(d0*2.6f+V3(11.0f),3), n2=pnoise(d0*7.0f+V3(3.0f)), n3=pnoise(d0*17.0f+V3(8.0f)); float w=p.weight*cw*mix(1.0f,0.03f+7.0f*pow(sat(0.40f+1.3f*n1+0.7f*n2+0.45f*n3),3.0f),p.knots); float tj=(rnd(id,21)-0.5f)*p.shutter; float tau=p.tau+tj;
