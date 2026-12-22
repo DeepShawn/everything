@@ -20,15 +20,15 @@ export void glass_tile(const uniform GlassP &p,const uniform Shard S[],const uni
     acc=acc*(1.0f/p.ns); float w=1.0f/max(1-0.15f*(acc.x+acc.y+acc.z),0.02f); out[i]=acc.x*w; out[N+i]=acc.y*w; out[2*N+i]=acc.z*w; } }
 
 // ---- a pearl with a world inside. A: the hall around it (also in out), B: the picture inside. Small, it is nacre and mirror; close by, clear glass that bends what it holds.
-struct BallP { int W,H; float cx,cy,R; const uniform float *uniform A; const uniform float *uniform B; float nacre,inner,glow,t,foc,view; };
+struct BallP { int W,H; float cx,cy,R; const uniform float *uniform A; const uniform float *uniform B; float nacre,inner,glow,t,foc,hi; };
 export void ball_tile(const uniform BallP &p,uniform int x0,uniform int y0,uniform int x1,uniform int y1,uniform float out[]){
-  uniform int N=p.W*p.H; uniform float asp=(uniform float)p.W/p.H; uniform float pix=2.0f/p.H; uniform float sc=sqrt(sqrt(1+pow(p.view/p.R,4.0f)));
+  uniform int N=p.W*p.H; uniform float asp=(uniform float)p.W/p.H; uniform float pix=2.0f/p.H;
   foreach_tiled(y=y0...y1,x=x0...x1){ float sx=((x+0.5f)*2.0f/p.W-1)*asp; float sy=1-(y+0.5f)*2.0f/p.H; float dx=sx-p.cx; float dy=sy-p.cy; float r=sqrt(dx*dx+dy*dy); int i=y*p.W+x; vec3 o=V3(out[i],out[N+i],out[2*N+i]); float cov=sat((p.R-r)/pix+0.5f);
     if(cov>0){ float q=min(r/p.R,0.9998f); float nz=sqrt(1-q*q); float nx=dx/p.R; float ny=dy/p.R; vec3 n=V3(nx,ny,nz);
-      float k=rsqrt(1-0.93f*q*q)*sc; vec3 b=V3(0); uniform float bl=1.5f*pix; for(uniform int j=0;j<4;j++){ uniform float jx=(j&1)?0.25f:-0.25f; uniform float jy=(j&2)?0.25f:-0.25f; b=b+tex(p.B,p.W,p.H,(dx+jx*pix)*k,(dy+jy*pix)*k)*0.25f; }
+      vec3 b=V3(p.B[i],p.B[N+i],p.B[2*N+i]); /* already bent, see zoom.ispc */
       float rx=2*nz*nx; float ry=2*nz*ny; float rz=1-2*nz*nz; float w=p.foc/max(rz+0.18f*nz,0.10f); vec3 a=V3(0); for(uniform int j=0;j<5;j++){ uniform float jx=j==4?0.0f:(j&1)?0.008f:-0.008f; uniform float jy=j==4?0.0f:(j&2)?0.008f:-0.008f; a=a+tex(p.A,p.W,p.H,sx+(rx+jx*nz)*w,sy+(ry+jy*nz)*w)*0.2f; }
       float fr=0.03f+0.97f*pow(1-nz,3.4f); float g=nz*1.55f+0.10f*sin(3*nx+2.1f*ny+p.t*1.3f)+p.t*0.05f; vec3 film=V3(0.5f+0.5f*cos(TAU*g),0.5f+0.5f*cos(TAU*(g+0.33f)),0.5f+0.5f*cos(TAU*(g+0.62f)));
       vec3 clear=b*((1-fr)*p.inner*(0.45f+0.55f*nz))+a*(fr*1.15f)*(V3(0.55f)+film*0.75f)+film*(0.030f*sqr(1-nz)+0.010f*(1-nz));
-      float dl=0.5f+0.5f*dot(n,normalize(V3(-0.45f,0.62f,0.64f))); vec3 h=normalize(V3(-0.225f,0.31f,0.82f)); float s1=max(dot(n,h),0.0f); vec3 body=(V3(0.80f,0.72f,0.64f)*0.62f+film*0.38f)*(0.05f+0.42f*dl*dl)+a*(0.16f+0.60f*fr); 
-      vec3 c=mix(clear,body,p.nacre)+V3(1.0f,0.97f,0.92f)*(pow(s1,260.0f)*1.6f+pow(s1,30.0f)*0.06f)*(0.35f+0.65f*p.nacre)+V3(1.0f,0.70f,0.36f)*(p.glow*(exp(-q*q*7.0f)*1.6f+0.25f*(1-q))); o=mix(o,c,cov); }
+      float dl=0.5f+0.5f*dot(n,normalize(V3(-0.45f,0.62f,0.64f))); vec3 h=normalize(V3(-0.225f,0.31f,0.82f)); float s1=max(dot(n,h),0.0f); vec3 body=(V3(1.0f,0.84f,0.62f)*0.62f+film*0.40f)*(0.16f+0.62f*dl*dl)+a*(0.10f+0.55f*fr); 
+      vec3 c=mix(clear,body,p.nacre)+V3(1.0f,0.97f,0.92f)*(pow(s1,260.0f)*1.6f+pow(s1,30.0f)*0.06f)*(p.hi*(0.35f+0.65f*p.nacre))+V3(1.0f,0.70f,0.36f)*(p.glow*(exp(-q*q*7.0f)*1.6f+0.25f*(1-q))); o=mix(o,c,cov); }
     out[i]=o.x; out[N+i]=o.y; out[2*N+i]=o.z; } }
