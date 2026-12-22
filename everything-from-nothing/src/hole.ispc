@@ -1,6 +1,6 @@
 // hole.ispc -- a Schwarzschild black hole. Every pixel integrates null geodesics (r_s = 1) through a volumetric disc.
 #include "common.isph"
-struct HoleP { Cam cam; float t; int W,H,frame,spp; float eps; /* r_cam-1 when hovering at the horizon */ int hover; float disc; float doppler; float rout; float gain; float skygain; float turb; float stars; float shutter; float vel[3]; const float *sky; int sw,sh; float skyrot; float dens; float heat; float expo; float plan[4]; float sun; float pad[2]; float wave[3],wavea[3]; float jet,jetfront,jett,jetw; float *occ; };
+struct HoleP { Cam cam; float t; int W,H,frame,spp; float eps; /* r_cam-1 when hovering at the horizon */ int hover; float disc; float doppler; float rout; float gain; float skygain; float turb; float stars; float shutter; float vel[3]; const float *sky; int sw,sh; float skyrot; float dens; float heat; float expo; float plan[4]; float sun; float fine; float pad; float wave[3],wavea[3]; float jet,jetfront,jett,jetw; float *occ; };
 // noise periodic in y
 static inline float npy(vec3 p,uniform int per,uniform int salt){
   float fx=floor(p.x),fy=floor(p.y),fz=floor(p.z); int ix=(int)fx,iy=(int)fy,iz=(int)fz+salt*131; float x=p.x-fx,y=p.y-fy,z=p.z-fz; iy=iy%per; iy=iy<0?iy+per:iy; int iy1=iy+1==per?0:iy+1;
@@ -30,7 +30,7 @@ static inline vec3 trace(const uniform HoleP &p,vec3 x,vec3 v,float jit,float px
   for(uniform int i=0;i<420;i++){ float r2=dot(x,x); float r=sqrt(r2); if(r<1.003f&&dot(x,v)<0) break; if(r>30.0f&&dot(x,v)>0){ esc=true; break; }
     float dt=0.075f*r*(1-0.45f*smooth(4.0f,1.4f,r)); bool ins=false; float hh=0;
     if(p.disc>0){ float R=sqrt(x.x*x.x+x.z*x.z); hh=0.055f*R*(0.55f+0.45f*smooth(rin,6.0f,R)); float ay=abs(x.y); 
-      if(R>rin*0.93f&&R<p.rout*1.06f){ float vy=abs(v.y)+1e-3f; if(ay<3.0f*hh){ ins=true; dt=min(dt,max(0.42f*hh/max(vy,0.10f),0.035f*R)); dt=min(dt,0.16f*R); } else { float dy=(ay-2.8f*hh)/vy; dt=min(dt,max(dy,0.03f*R)); } }
+      if(R>rin*0.93f&&R<p.rout*1.06f){ float vy=abs(v.y)+1e-3f; if(ay<2.5f*hh){ ins=true; dt=min(dt,max(0.42f*hh/max(vy,0.10f),0.035f*R*p.fine)); dt=min(dt,0.16f*R); } else { float dy=(ay-2.4f*hh)/vy; dt=min(dt,max(dy,0.03f*R)); } }
       else if(R>=p.rout*1.06f&&ay<4*hh) dt=min(dt,max(R-p.rout,0.25f)); 
       if(ins){ float sr=sat(jit); vec3 q=x+v*(dt*sr); R=sqrt(q.x*q.x+q.z*q.z); float ph=atan2(q.z,q.x); float y=q.y/hh; float Om=sqrt(0.5f/(R*R*R)); // Keplerian shear, two cross-faded noise epochs
           float n=(w1*discnoise(R,ph-Om*t1*p.turb,y,s1)+w2*discnoise(R,ph-Om*t2*p.turb,y,s2))*wn; float env=smooth(rin*0.95f,rin*1.22f,R)*(1-smooth(p.rout*0.55f,p.rout*1.03f,R)); float gap=1-0.55f*exp(-sqr((R-6.9f)*2.6f))-0.4f*exp(-sqr((R-9.4f)*3.4f));
