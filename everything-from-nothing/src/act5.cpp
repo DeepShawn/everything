@@ -2,6 +2,7 @@
 #include "film.h"
 #include "hole_ispc.h"
 #include "cosmos_ispc.h"
+#include "tide_ispc.h"
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -15,15 +16,28 @@ int bake_sky(const string&dir){ size_t sz; auto*G=(const ispc::Star*)mapfile(dir
 static ispc::Cam basis(V p,V f,V r,D fov,D roll){ V u=cross(r,f); D c=cos(roll),s=sin(roll); V r2=r*c+u*s,u2=u*c-r*s; ispc::Cam k; k.pos[0]=p.x;k.pos[1]=p.y;k.pos[2]=p.z;k.r[0]=r2.x;k.r[1]=r2.y;k.r[2]=r2.z;k.u[0]=u2.x;k.u[1]=u2.y;k.u[2]=u2.z;k.f[0]=f.x;k.f[1]=f.y;k.f[2]=f.z;k.focal=1/tan(fov*TAU_/720);k.focus=1;k.aperture=0;k.pad=0; return k; }
 static V rotv(V v,V k,D a){ D c=cos(a),s=sin(a); return v*c+cross(k,v)*s+k*(dot(k,v)*(1-c)); }
 static V hpos(D t,D&az){ D r=exp(kf(t,{{128,log(24)},{133,log(19)},{137.5,log(14)},{141.5,log(10.2)},{144,log(9.4)},{147,log(8.0)},{149.0,log(4.2)},{150.4,log(1.75)},{151.4,log(1.30)}})), el=kf(t,{{128,0.075},{132,0.12},{136.5,0.44},{140,0.19},{142.2,0.082},{144.2,0.26},{146.6,1.25},{148.4,1.5707963}}); az=kf(t,{{128,0.0},{133,0.5},{138,1.5},{142,2.9},{145,3.9},{149,4.6},{156,5.4}}); return V(cos(az)*cos(el)*r,sin(el)*r,sin(az)*cos(el)*r); }
+// ---- the star: comes in from the right, passes behind the hole (the lens smears it over the top), is torn apart at the pericentre on the downbeat of 136 s
+struct Geo{V x,v;}; static Geo geod(V x,V v,D T){ V h=cross(x,v); D L2=dot(h,h); int n=max(1,(int)ceil(fabs(T)/0.004)); D dt=T/n; auto A=[&](V q){ D r2=dot(q,q),r=sqrt(r2); return q*(-(0.5/(r2*r)+1.5*L2/(r2*r2*r))); }; V a=A(x); for(int i=0;i<n;i++){ v=v+a*(dt/2); x=x+v*dt; a=A(x); v=v+a*(dt/2); } return {x,v}; }
+static const D T_PERI=136.0,T_FREE=134.55,KT=15.0,STAR_R=0.55; static const uint64_t STAR_N=1u<<23;
+static Geo star(D t){ static bool init=false; static V P,Q; static D rp; static const D L=2.07; if(!init){ init=true; D u=(1-sqrt(1-4/(L*L)))/2; rp=1/u; Geo b=geod(V(rp,0,0),V(0,0,L/rp),KT*(134.95-T_PERI)); D ph=0; { V x(rp,0,0),v(0,0,L/rp); D pa=0; int n=200; for(int i=0;i<n;i++){ Geo q=geod(x,v,KT*(134.95-T_PERI)/n); D a=atan2(q.x.z,q.x.x); D d=a-pa; while(d>TAU_/2)d-=TAU_; while(d<-TAU_/2)d+=TAU_; ph+=d; pa=a; x=q.x; v=q.v; } } D beta=0.34,kappa=0.62; D b0=-ph;
+    D az; V c=norm(hpos(134.95,az)); V r(sin(az),0,-cos(az)); V up=cross(r,c*-1.0); V d1=norm(c*(-cos(beta))+up*sin(beta)); V tt=r*(-cos(kappa))+up*(-sin(kappa)); tt=norm(tt-d1*dot(tt,d1)); P=d1*cos(b0)+tt*sin(b0); Q=d1*(-sin(b0))+tt*cos(b0); }
+  return geod(P*rp,Q*(L/rp),KT*(t-T_PERI)); }
+static void tide(D t,Frame&f,const ispc::Cam&cam,D rc,const vector<float>&occ){ if(t<130.4||t>147.5) return; static vector<float> T; ispc::TideP p; memset(&p,0,sizeof p); p.cam=cam; p.W=f.W;p.H=f.H;p.frame=g_frame; p.K=2048;p.J=420;p.dPhi=1.47*TAU_/p.J; p.rcam=rc; D sc=2.5980762/rc*sqrt(1-1/rc); p.psic=asin(min(1.0,sc)); T.resize((size_t)p.K*p.J); ispc::lens_table(p.rcam,p.psic,p.K,p.J,p.dPhi,T.data()); p.lens=T.data(); p.occ=occ.data();
+  bool whole=t<T_FREE; Geo s=star(whole?t:T_FREE); p.X0[0]=s.x.x;p.X0[1]=s.x.y;p.X0[2]=s.x.z;p.V0[0]=s.v.x;p.V0[1]=s.v.y;p.V0[2]=s.v.z; p.tau=whole?0:KT*(t-T_FREE); p.taufree=0; p.shutter=KT*0.9/FPS; p.R=STAR_R; p.spin=0; uint64_t N=max<uint64_t>(1<<16,(uint64_t)(STAR_N*min(1.0,g_q))); p.weight=26.0*3.14159*STAR_R*STAR_R/N*ss(130.4,131.4,t); p.heat=kf(t,{{134,10500},{136,13500},{138,8200},{141,4600},{147,2600}}); p.hot=ss(134.6,136,t); p.cool=kf(t,{{134.5,1},{136,1.25},{138,0.62},{141,0.30},{144,0.12},{147,0.0}}); p.dop=0.8; p.soft=0.8; p.rout=12.5; p.knots=ss(134.2,135.6,t); p.cam.aperture=16; p.focus=rc; p.maxw=9e5;
+  SP.begin(f.W,f.H); SP.run(N,[&](uint32_t a,int n,ispc::Splats&o){ ispc::k_tide(a,n,p,o); },2048); SP.end(f,1.0f); }
 void act5(D t,Frame&f,ispc::Grade&g){
   static const float*sky=0; if(!sky) sky=(const float*)mapfile(g_dir+"sky.bin",0);
   ispc::HoleP p; memset(&p,0,sizeof p); p.W=f.W;p.H=f.H;p.frame=g_frame; p.t=t-100; p.sky=sky;p.sw=SW;p.sh=SH; p.rout=12.5; p.disc=1; p.doppler=0.72; p.turb=1.0; p.dens=1.0; p.heat=6100; p.gain=8.5; p.skygain=9.0; p.stars=0.8; p.shutter=0.9/FPS; p.spp=max(1,(int)lrint(4*g_q));
   D az; V pos=hpos(t,az); D a2; V v=(hpos(t+0.004,a2)-hpos(t-0.004,a2))*125.0; p.vel[0]=v.x;p.vel[1]=v.y;p.vel[2]=v.z;
   V r(sin(az),0,-cos(az)); V fw=norm(pos*-1.0); D skim=ss(139.5,141.8,t)*(1-ss(143.2,145.6,t)); fw=rotv(fw,V(0,1,0),0.62*skim); r=rotv(r,V(0,1,0),0.62*skim); fw=rotv(fw,r,-0.10*skim); r=norm(r-fw*dot(r,fw));
   D flip=sss(150.2,152.0,t); fw=rotv(fw,r,flip*3.14159265358979); D roll=kf(t,{{128,-0.10},{134,0.10},{139,0.30},{142,-0.34},{146,0.25},{150,0.9},{153,1.25},{156,1.5}}); D fov=kf(t,{{128,30},{133,36},{138,44},{142,62},{147,52},{150,64},{152,78},{156,70}});
-  p.cam=basis(pos,fw,r,fov,roll); g.bloom=0.17; g.streak=0.035; g.vignette=0.35; g.ca=0.0016; g.contrast=1.30; g.sat=1.12; g_streakThr=2.5; g.bars=0;
+  D hit=pulse(t,136,0.05,1.5),ign=pulse(t,140,0.04,1.3); p.gain*=1+0.75*hit+0.55*ign; p.heat+=1500*hit+1300*ign; D sh=0.010*pulse(t,136,0.02,0.35)+0.013*pulse(t,140,0.02,0.40); fw=norm(fw+r*(sh*sin(t*83))+V(0,1,0)*(sh*cos(t*97)));
+  for(int k=0;k<3;k++){ D t0=k==0?136.0:k==1?140.0:142.0,a=k==0?5.0:k==1?4.0:2.6; if(t>t0){ p.wave[k]=2.7+3.4*(t-t0); p.wavea[k]=a*exp(-(t-t0)/1.5)*ss(0,0.05,t-t0); } }
+  p.jet=ss(139.97,140.03,t)*(1-ss(144.4,146.3,t))*(1+2.2*ign)*8.5; p.jetfront=60*max(0.0,t-139.97); p.jett=t-140; p.jetw=0.19; static vector<float> occ; bool td=t>130.3&&t<147.6; if(td){ occ.assign(2*(size_t)f.W*f.H,1.0f); p.occ=occ.data(); }
+  p.cam=basis(pos,fw,r,fov,roll); g.bloom=0.17+0.10*hit+0.08*ign; g.streak=0.035; g.vignette=0.35; g.ca=0.0016; g.contrast=1.30; g.sat=1.12; g_streakThr=2.5; g.bars=0;
   if(t>151.4){ p.hover=1; D e=kf(t,{{151.4,log(0.30)},{153,log(0.022)},{154.6,log(3.5e-5)},{155.7,log(2.5e-8)},{156,log(2e-9)}}); p.eps=exp(e); }
   int x0=0,x1=f.W,y0=0,y1=f.H; if(p.hover&&p.eps<0.01){ D sa=2.7*sqrt(p.eps); D rad=sa*p.cam.focal*f.H*0.5+3; x0=max(0.0,f.W/2-rad);x1=min((D)f.W,f.W/2+rad+1);y0=max(0.0,f.H/2-rad);y1=min((D)f.H,f.H/2+rad+1); D area=(x1-x0)*(y1-y0)/(D)(f.W*f.H); p.spp=min(48.0,p.spp/max(area,1e-6)); if(p.spp<4)p.spp=4; }
   tiles(x1-x0,y1-y0,32,16,[&](int a,int b,int c,int d){ ispc::hole_tile(p,x0+a,y0+b,x0+c,y0+d,f.c.data()); });
-  note(f,"n_hol",t,130.0,134.5); note(f,"n_fal",t,151.6,155.0);
+  if(td) tide(t,f,p.cam,len(pos),occ);
+  note(f,"n_hol",t,130.0,133.9); note(f,"n_tid",t,136.8,140.6); note(f,"n_fal",t,151.6,155.0);
 }

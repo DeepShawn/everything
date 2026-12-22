@@ -16,6 +16,7 @@ note('n_fra','整座圣殿，只有一行公式：q ← s·q / |q|²','A CATHEDR
 note('n_zoo','曼德博集合：z ← z² + c','MANDELBROT SET  ·  PERTURBATION + BILINEAR APPROXIMATION')
 note('n_rie','集合的外部，共形于圆盘的外部','RIEMANN MAP  ·  THE OUTSIDE OF THE SET IS THE OUTSIDE OF A DISC')
 note('n_hol','每个像素，都是一条弯曲时空里的光线','EVERY PIXEL IS A GEODESIC IN CURVED SPACETIME')
+note('n_tid','一颗恒星，被撕成 8,388,608 条测地线','A STAR TORN APART  ·  EVERY GRAIN RIDES ITS OWN GEODESIC')
 note('n_fal','悬停在视界边缘，整个宇宙缩成一点','HOVERING AT THE HORIZON, THE WHOLE SKY SHRINKS TO A POINT')
 add('z_pro','如果这个黑点是一个质子，起点比可观测宇宙还大',F(SL,30),6); add('z_proe','IF THIS DOT WERE A PROTON, WE STARTED WIDER THAN THE OBSERVABLE UNIVERSE',F('Inter-Light.otf',15),5)
 # end card
