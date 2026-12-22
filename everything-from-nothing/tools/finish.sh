@@ -1,8 +1,8 @@
 #!/bin/bash
-# finish.sh -- join the chunks, add the score, encode. usage: finish.sh OUT.mp4 KBPS [h264|hevc|crf]   (crf: the second argument is the CRF value) [AUDIO_KBPS]
+# finish.sh -- join the chunks, add the score, encode. usage: finish.sh OUT.mp4 KBPS [h264|hevc|crf]   (crf: the second argument is the CRF value) [AUDIO_KBPS] ; environment: PRE=preset VOL=gain, e.g. -0.8dB
 set -e; O=$1; K=$2; C=${3:-h264}; A=${4:-256}; L=build/list.$C.$$; T=build/pass.$C.$$; N=11280; S=0
 for ((f=0; f<N; )); do s=$(printf build/seg/%05d.mkv $f); [ -f $s ] || { echo "missing $s"; exit 1; }; echo "file '$PWD/$s'"; c=$(ffprobe -v error -count_packets -select_streams v -show_entries stream=nb_read_packets -of csv=p=0 $s | tr -d ','); f=$((f+c)); done > $L
-IN="-f concat -safe 0 -r 60 -i $L"; COL="-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv"; AU="-i build/score.wav -map 0:v -map 1:a -c:a aac -b:a ${A}k -ar 48000 -movflags +faststart -shortest"
+IN="-f concat -safe 0 -r 60 -i $L"; COL="-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv"; AU="-i build/score.wav -map 0:v -map 1:a ${VOL:+-af volume=$VOL} -c:a aac -b:a ${A}k -ar 48000 -movflags +faststart -shortest"
 META=(-metadata title="无中生有 / Everything From Nothing" -metadata artist="Claude" -metadata comment="Every pixel and every note is computed.")
 case $C in
 h264) P="-c:v libx264 -preset ${PRE:-slower} -profile:v high -pix_fmt yuv420p -b:v ${K}k -maxrate $((K*5))k -bufsize $((K*8))k -g 120 -bf 5 -x264-params aq-mode=3:aq-strength=0.8:psy-rd=0.9,0.0:deblock=0,0:rc-lookahead=80 $COL"
