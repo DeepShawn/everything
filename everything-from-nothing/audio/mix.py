@@ -33,8 +33,10 @@ SEC=[('pixel',0,6,dict(fx=-30,amb=-37,kick=-33,ping=-28)),
 ('cath2',104,112,dict(choir=-10.5,organ=-12,pad=-19,lead=-19,arp=-19,bass=-20,sub=-16,kick=-17,drum=-19,perc=-20,fx=-18)),
 ('open',112,114,dict(ping=-19,fx=-20,pad=-24,sub=-20,kick=-23,choir=-26)),
 ('zoom',114,128.72,dict(bass=-14,sub=-19,kick=-14.5,drum=-17,fx=-12.5,brass=-17,lead=-19,choir=-19,arp=-20,perc=-20)),
-('hole',128.72,140,dict(organ=-12,sub=-14,brass=-17,pad=-19,choir=-17,perc=-19,fx=-14,kick=-22)),
-('hole2',140,148,dict(organ=-10,sub=-14,brass=-16,pad=-13,choir=-12,lead=-22,perc=-19,fx=-19)),
+('hole',128.72,133,dict(organ=-12,sub=-14,brass=-17,pad=-19,choir=-17,perc=-19,fx=-14,kick=-22)),
+('star',133,135.96,dict(organ=-13.5,sub=-15,brass=-17,pad=-19,choir=-18,perc=-21,fx=-13.5,kick=-22)),
+('tear',135.96,139.96,dict(organ=-12.5,sub=-13.5,brass=-15,pad=-16.5,choir=-15,perc=-17,fx=-10.5,arp=-20)),
+('hole2',139.96,148,dict(organ=-10,sub=-14,brass=-16,pad=-13,choir=-12,lead=-17,perc=-18,fx=-13,kick=-22)),
 ('fall',148,151,dict(lead=-16,organ=-15,pad=-18,choir=-16,brass=-19,sub=-18,fx=-18,kick=-24)),
 ('hover',151,156,dict(pad=-24,choir=-27,ping=-20,kick=-27)),
 ('pixel2',156,158,dict(ping=-26,kick=-31,fx=-32)),
@@ -71,10 +73,10 @@ src=BUS['arp']*.32+BUS['keys']*.10+BUS['lead']*.11+BUS['ping']*.22; D_=int(.375*
 for k in range(1,7): y=np.zeros_like(src); y[:,D_*k:]=src[:,:-D_*k]*.50**k; dl+=y if k%2 else y[::-1]
 dl=lp(hp(dl,320),5200); mix=mix+dl; h_=h_+dl*.3
 f1=EX.submit(lambda:convolve(hp(h_,150),room(2.6,0.018,0.55,21))*1.35); f2=EX.submit(lambda:convolve(hp(c_,130),room(6.8,0.035,0.42,22))*1.7); wet=f1.result()+f2.result(); wet=svf(wet,FALL+200,.7,0)
-cut=auto((0,1),(31.93,1),(31.96,0.0),(31.999,0.0),(32.0,1),(51.955,1),(51.985,.05),(52.0,1),(61.96,1),(61.985,.15),(62,1),(95.96,1),(95.985,.02),(96,1),(128.68,1),(128.715,0),(128.749,0),(128.75,1),(173.97,1),(173.985,.05),(174,1),(184.43,1),(184.445,0.0),(184.449,0),(184.45,1),(188,1))   # tiny breaths before the big hits
+cut=auto((0,1),(31.93,1),(31.96,0.0),(31.999,0.0),(32.0,1),(51.955,1),(51.985,.05),(52.0,1),(61.96,1),(61.985,.15),(62,1),(95.96,1),(95.985,.02),(96,1),(128.68,1),(128.715,0),(128.749,0),(128.75,1),(135.955,1),(135.985,.06),(136.0,1),(139.955,1),(139.985,.04),(140.0,1),(173.97,1),(173.985,.05),(174,1),(184.43,1),(184.445,0.0),(184.449,0),(184.45,1),(188,1))   # tiny breaths before the big hits
 wd=auto((0,1),(30,1),(31.9,1),(32,.55),(33.5,1),(52,.45),(53.5,1),(62,.5),(63.5,1),(112,.6),(113,1),(128.75,.6),(131,1),(150.5,1),(158,.6),(159,1),(184.4,1),(184.45,.9),(188,1)); mix=(mix+wet*wd)*cut; print('rooms %.1fs'%(time.time()-t0),flush=True)
 # ---- the fader: planned loudness at the start and end of every scene (LUFS). only slow moves; hits keep their own shape
-PLAN=dict(pixel=(-27,-26),one=(-16,-17),two=(-21,-12),sea=(-11,-10.5),three=(-18,-14),chirp=(-13,-8.5),chars=(-11,-11),bang=(-7.8,-7.8),web=(-17,-13.5),galaxy=(-10.5,-9.5),warp=(-9.5,-7.5),planet=(-21,-19),sunrise=(-11,-10),clouds=(-20,-17),peaks=(-12,-10.5),storm=(-10,-8.5),city=(-10,-9.5),tunnel=(-9.2,-8.5),exit=(-8.8,-7),cathedral=(-11.5,-11.5),cath2=(-10.5,-9),open=(-17,-14),zoom=(-9.8,-8),hole=(-12.5,-12.5),hole2=(-10.5,-8),fall=(-9.5,-11),hover=(-20,-20),pixel2=(-27,-27),eye=(-14,-13),dive=(-11,-8),worlds=(-7.6,-7),swirl=(-9.5,-7),title=(-7.3,-7.3),credits=(-21,-21),end=(-28,-28))
+PLAN=dict(pixel=(-27,-26),one=(-16,-17),two=(-21,-12),sea=(-11,-10.5),three=(-18,-14),chirp=(-13,-8.5),chars=(-11,-11),bang=(-7.8,-7.8),web=(-17,-13.5),galaxy=(-10.5,-9.5),warp=(-9.5,-7.5),planet=(-21,-19),sunrise=(-11,-10),clouds=(-20,-17),peaks=(-12,-10.5),storm=(-10,-8.5),city=(-10,-9.5),tunnel=(-9.2,-8.5),exit=(-8.8,-7),cathedral=(-11.5,-11.5),cath2=(-10.5,-9),open=(-17,-14),zoom=(-9.8,-8),hole=(-13.5,-13.2),star=(-13.2,-10.5),tear=(-8.6,-10.2),hole2=(-8.4,-8),fall=(-9.5,-11),hover=(-20,-20),pixel2=(-27,-27),eye=(-14,-13),dive=(-11,-8),worlds=(-7.6,-7),swirl=(-9.5,-7),title=(-7.3,-7.3),credits=(-21,-21),end=(-28,-28))
 _e=np.concatenate([[0],np.cumsum((kw(mix)**2).sum(0))]); xs=[];ys=[]
 for i,(n,a,b,_) in enumerate(SEC):
     L=-0.691+10*np.log10((_e[int(b*SR)]-_e[int(a*SR)])/((b-a)*SR)+1e-9); p0,p1=PLAN[n]; mn=10*np.log10(np.mean(10**(np.linspace(p0,p1,50)/10))); r=.35 if n in('sea','three','web','clouds','peaks','tunnel','cath2','hole2','fall','hover','credits') else .02; xs+=[a+(0 if i==0 else r),b-(.35 if n in('eye',) else .02)]; ys+=[p0-mn+(mn-L),p1-mn+(mn-L)]

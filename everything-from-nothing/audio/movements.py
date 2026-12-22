@@ -206,6 +206,25 @@ while q<149.0:
     if j%2==0: put('perc',q,fm,2600,0.01,1.41,1.5,0.01,0.018,0.0005,0.03,0,sd(),g=0.16,pan=.5*(-1)**(j//2))
     gap=0.25*(1+max(0,(q-142))**1.7*0.028); q+=gap; j+=1
 fx(140.2,whoosh(4.2,2.0,60,520,50,0.6,sd(),-.9,.9),1.0); fx(139.0,whoosh(3.2,1.3,200,2300,120,0.8,sd(),.9,-.9),0.35)
+# ----- the star that is torn apart (130.4-147): its own orbit plays the sound. pitch = orbital frequency, pan = where it is around the hole
+_s=SEED[0]; SEED[0]=9000; _r=np.random.default_rng(136)
+def star_orbit(L=2.07,dt=0.02,tmax=110.0):                      # the same timelike geodesic as src/act5.cpp
+    u=(1-(1-4/L**2)**.5)/2; x=np.array([1/u,0.0]); v=np.array([0.0,L*u]); acc=lambda x:(lambda r2:-x*(.5/r2**1.5+1.5*L*L/r2**2.5))(x@x); a=acc(x); R=[1/u]; P=[0.0]
+    for _ in range(int(tmax/dt)): v=v+a*dt/2; x=x+v*dt; a=acc(x); v=v+a*dt/2; r=(x@x)**.5; R.append(r); P.append(P[-1]+L/r**2*dt)
+    return np.arange(len(R))*dt,np.array(R),np.array(P)
+_q,_R,_P=star_orbit(); _n=int(9.6*SR); _t=130.9+T(_n); _tau=(_t-136.0)*15.0; _rr=np.interp(np.abs(_tau),_q,_R); _ph=np.sign(_tau)*np.interp(np.abs(_tau),_q,_P); _f=66*(14/_rr)**1.38
+_a=np.minimum(1,(3.0/_rr)**.95)*ss(130.9,132.6,_t)*(1-ss(138.0,140.4,_t)); _c=np.cumsum(_f)/SR*TAU; _pn=-np.sin(_ph-np.interp((136-134.95)*15,_q,_P)*-1)*.82; _y=[]
+for _d in (-1,1): _y.append(sum(np.sin(_c*k*(1+_d*.0016*k)+k*_d*.4)/k**1.15*(1+.25*np.sin(_ph*2+k)) for k in range(1,8)))
+_z=svf(noise(_n,9001),np.clip(_f*5.5,200,9000),1.8,1)*2.2; _y=np.tanh(np.stack(_y)*.75)*.55+_z*(3.0/_rr)**.5; _w=(_pn+1)*np.pi/4; _y=_y*_a*np.stack([np.cos(_w),np.sin(_w)])*1.35
+fx(130.9,_y.astype(np.float32),0.62); fx(135.05,riser(.945,400,10500,1.5,2.6,9002,False),0.40)
+fx(136.0,boom(6.0,92,25,2.0,9003,1.2),1.10); X(136.0,1.0,CR2); TKO(136.0,1.2,TK3); fx(136.0,whoosh(1.9,.03,9500,5200,260,1.5,9004,-.9,.9),.75); put('fx',136.0,fm,98.0,2.8,1.414,7.0,0.5,1.4,0.001,0.5,0.25,9005,g=0.26); put('fx',136.0,fm,147.0,2.0,2.76,4.0,0.3,0.9,0.001,0.4,0.1,9006,g=0.12)
+for k in range(5): fx(136.25+.42*k*(1+.12*k),whoosh(.62,.24,500,4200-500*k,320,1.2,9010+k,.95*(-1)**k,-.95*(-1)**k),0.42-.05*k)      # the stream lashing round
+for k in range(120): _tt=136.7+3.5*_r.random()**.85; glass(_tt,int(_r.choice([79,81,82,86,89,91,94,98,101])),.10+.26*_r.random()**2,_r.random()*1.9-.95,'arp',.35+.9*_r.random())     # embers
+fx(138.55,riser(1.43,200,12500,1.4,2.5,9020,True,45,69),0.62); fx(139.2,reverse(crash(0.6,9021,.78,1500)),0.6)
+fx(140.0,boom(7.0,110,29,2.3,9022,0.7),1.10); X(140.0,1.0,CR2); TKO(140.0,1.2,TK3); K(140.0,1.0)
+_n=int(6.5*SR); _t=T(_n); _z=svf(noise(_n,9023),fc((0,5200),(.35,1900),(3.0,900),(6.5,380),n=_n),.75,1)*1.5+svf(noise(_n,9024),fc((0,900),(6.5,160),n=_n),.8,0)*1.6; _e=np.minimum(1,_t/.006)*(.34+.66*np.exp(-_t/.7))*(1-ss(4.3,6.45,_t)); _fl=np.stack([.55+.75*(.5+.5*np.cos(TAU*1.91*_t+q))**3 for q in (0,1.4)]); fx(140.0,(_z*_e*_fl).astype(np.float32),0.62)     # the jets: one knot every 0.52 s, left and right pole apart
+for m,g in ((57,.16),(64,.13),(69,.14),(74,.12),(76,.10),(81,.09)): f=mtof(m); put('lead',140.0,saws,f,f,0.0,3.4,1.4,8,20,1.0,0.003,1.1,0.30,7200,2600,800,0.8,0.9,0.0,0,0,0,0.35,sd(),g=g)
+SEED[0]=_s
 for m,g in ((50,.30),(57,.22),(38,.30),(62,.16)): f=mtof(m); put('lead',147.0,saws,f,f/5.5,2.9,2.8,0.3,7,22,0.9,0.8,0.1,1.0,1500,1200,120,1.0,0.9,0.0,0,0,0,0.3,sd(),g=g)
 fx(148.2,reverse(boom(1.6,90,40,0.6,sd(),0.1)),0.45)
 for t in (150.0,151.1): 
