@@ -19,7 +19,8 @@ note('n_hol','每个像素，都是一条弯曲时空里的光线','EVERY PIXEL 
 note('n_fal','悬停在视界边缘，整个宇宙缩成一点','HOVERING AT THE HORIZON, THE WHOLE SKY SHRINKS TO A POINT')
 add('z_pro','如果这个黑点是一个质子，起点比可观测宇宙还大',F(SL,30),6); add('z_proe','IF THIS DOT WERE A PROTON, WE STARTED WIDER THAN THE OBSERVABLE UNIVERSE',F('Inter-Light.otf',15),5)
 # end card
-add('t_zh','无中生有',F(SL,190),64); add('t_en','EVERYTHING FROM NOTHING',F('Inter-Light.otf',34),21)
+add('t_zh','无中生有',F(SL,236),74); add('t_en','EVERYTHING FROM NOTHING',F('Inter-Light.otf',36),25)
 add('c1','天下万物生于有，有生于无。',F(SL,34),9); add('c1e','ALL THINGS ARE BORN OF BEING; BEING IS BORN OF NOTHING.  —  TAO TE CHING, 40',F('Inter-Light.otf',16),5)
 add('c2','没有素材，没有引擎，没有采样。',F(SL,30),8); add('c3','每一个像素，每一个音符，都由代码算出。',F(SL,30),8); add('c2e','NO FOOTAGE.  NO ENGINE.  NO SAMPLES.  EVERY PIXEL AND EVERY NOTE IS COMPUTED.',F('Inter-Light.otf',15),5)
 add('c4','Claude',F('Inter-Light.otf',30),6)
+add('e_eye','宇宙，正借你的眼睛看见自己',F(SL,38),12); add('e_eyee','THROUGH YOUR EYES, THE UNIVERSE IS LOOKING AT ITSELF',F('Inter-Light.otf',16),6)

@@ -1,0 +1,9 @@
+// mosaic.ispc -- a perspective-correct quad rasteriser: every tile is a screen, every screen plays the film.
+#include "common.isph"
+struct Quad { float m[9]; float x0,y0,x1,y1; const uniform unsigned int32 *uniform tex; int tw; float br,white,sat,gloss,flip; float tint[3]; };
+export void quads(const uniform Quad q[],uniform int n,uniform int W,uniform int H,uniform float jx,uniform float jy,uniform uint seed,uniform float z[],uniform float c[]){
+  uniform int N=W*H; for(uniform int k=0;k<n;k++){ const uniform Quad &Q=q[k]; uniform int x0=max(0,(uniform int)floor(Q.x0)),x1=min(W,(uniform int)ceil(Q.x1)+1),y0=max(0,(uniform int)floor(Q.y0)),y1=min(H,(uniform int)ceil(Q.y1)+1);
+    for(uniform int y=y0;y<y1;y++){ uniform float py=y+jy; uniform float a0=Q.m[1]*py+Q.m[2],b0=Q.m[4]*py+Q.m[5],w0=Q.m[7]*py+Q.m[8]; foreach(x=x0...x1){ float px=x+jx; float w=Q.m[6]*px+w0; int i=y*W+x; if(w>z[i]){ float a=Q.m[0]*px+a0,b=Q.m[3]*px+b0; if(abs(a)<=w&&abs(b)<=w){ float iw=1/w; a*=iw; b*=iw; z[i]=w;
+          uint h=hash2(x+(int)seed*131,y); float u=(a*Q.flip*0.5f+0.5f)*Q.tw+u01(h)-0.5f,v=(0.5f-b*0.5f)*Q.tw+u01(h<<9)-0.5f; int iu=clamp((int)floor(u),0,Q.tw-1),iv=clamp((int)floor(v),0,Q.tw-1); uint t=Q.tex[iv*Q.tw+iu]; vec3 g=V3((float)(int)(t&255),(float)(int)((t>>8)&255),(float)(int)((t>>16)&255))*(1.0f/255.0f); g=g*g*V3(0.30f)+g*g*g*V3(0.95f); float l=lum(g); g=V3(l)+(g-V3(l))*Q.sat; 
+          float e=max(abs(a),abs(b)); float in_=smooth(0.955f,0.935f,e); float rim=smooth(0.930f,0.965f,e)*smooth(1.0f,0.985f,e); g=g*(Q.br*in_); g=mix(g,V3(2.6f)*in_,Q.white); g=g+V3(Q.gloss*(0.35f+0.65f*in_)*(0.6f+0.4f*b))+V3(0.10f,0.11f,0.13f)*(rim*(0.25f+4*Q.gloss)*Q.br*0.5f); g=g*UV3(Q.tint); c[i]=g.x;c[N+i]=g.y;c[2*N+i]=g.z; } } } } } }
+export void accum(uniform float a[],const uniform float c[],uniform int64 n,uniform float k){ foreach(i=0...n) a[i]+=c[i]*k; }

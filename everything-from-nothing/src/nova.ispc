@@ -29,3 +29,18 @@ export void nova_tile(const uniform NovaP &p,uniform int x0,uniform int y0,unifo
         vec3 a=V3(0.80f,1.0f,1.35f)*(f.ab*p.dust*9.0f*k); L=L+e*Tc*k; Tc=Tc*vexp(a*-1.0f); if(Tc.x<0.006f) break; t+=dt; }
       if(!rd_) L=L+rc*Tc; } else L=L+rc; } else L=L+rc;
     int i=y*p.W+x; c[i]+=L.x; c[N+i]+=L.y; c[2*N+i]+=L.z; } }
+// ---- hyperspace: three nested tubes of sheared turbulence, twisted by a vortex that winds up as we go
+struct WarpT { int W,H,frame,spp; float t,gain,twist,spin,vx,vy,flow,core,shut; };
+static inline float fil(vec3 q,uniform float pw){ return exp(-pw*abs(pn(q))); }
+export void warp_tile(const uniform WarpT &p,uniform int x0,uniform int y0,uniform int x1,uniform int y1,uniform float c[]){
+  uniform int N=p.W*p.H; uniform float ih=2.0f/p.H;
+  foreach_tiled(y=y0...y1,x=x0...x1){ vec3 L=V3(0);
+    for(uniform int s=0;s<p.spp;s++){ float j=fract(ign(x,y,p.frame)+0.618034f*s),jx=fract(ign(x+31.0f,y+7.0f,p.frame)+0.7549f*s)-0.5f,jy=fract(ign(x+3.0f,y+71.0f,p.frame)+0.5698f*s)-0.5f;
+      float px=(x+0.5f+jx-0.5f*p.W)*ih-p.vx,py=(0.5f*p.H-(y+0.5f+jy))*ih-p.vy; float r=sqrt(px*px+py*py)+1e-4f,th=atan2(py,px); float tt=p.flow+(j-0.5f)*p.shut;
+      for(uniform int k=0;k<3;k++){ uniform float R=0.55f+0.55f*k; float z=R/r; float a=th+p.twist*log(z+0.25f)*(1-0.18f*k)+p.spin*(1+0.35f*k); float ca,sa; sincos(a,&sa,&ca); float zz=z*0.55f+tt*(1.0f-0.12f*k);
+        float wob=pn(V3(ca*1.3f,sa*1.3f,zz*0.55f+k*7.0f)); vec3 q=V3(ca*2.4f+wob*0.8f,sa*2.4f-wob*0.6f,zz*1.25f+k*13.0f);
+        float mist=sat(0.30f+1.15f*pn(q)+0.60f*pn(q*V3(2.3f,2.3f,1.9f)+V3(4.0f))); mist=mist*mist*(3-2*mist); float f1=fil(V3(ca*5.5f+wob*1.4f,sa*5.5f+wob,zz*0.62f+k*5.0f),17.0f); float f2=fil(V3(ca*17.0f+wob*2.0f,sa*17.0f,zz*0.42f+k*9.0f),21.0f); float f3=fil(V3(ca*52.0f,sa*52.0f,zz*0.20f+k*3.0f),26.0f)*smooth(0.35f,0.75f,0.5f+0.5f*pn(V3(ca*9.0f,sa*9.0f,zz*1.3f+k*21.0f)));
+        float dep=exp(-z*0.42f)*smooth(0.10f,0.45f,z); vec3 col=mix(V3(0.05f,0.17f,1.05f),V3(0.62f,0.10f,1.05f),sat(0.5f+1.3f*pn(q*0.6f+V3(8.0f)))); vec3 hot=mix(V3(0.55f,0.85f,1.35f),V3(1.45f,0.62f,0.28f),smooth(0.55f,0.95f,0.5f+0.6f*pn(V3(ca*3.0f,sa*3.0f,zz*0.3f+k*17.0f))));
+        L=L+(col*(mist*0.55f)+hot*(mist*(f1*0.9f+f2*1.5f)+f3*0.75f))*(dep*(1-0.22f*k)); }
+      L=L+V3(0.80f,0.92f,1.25f)*(p.core*(exp(-r*r*5200.0f)*26.0f+exp(-r*30.0f)*2.4f+0.020f/(r+0.03f)*exp(-r*2.6f))); }
+    int i=y*p.W+x; float g=p.gain/p.spp; c[i]+=L.x*g; c[N+i]+=L.y*g; c[2*N+i]+=L.z*g; } }
