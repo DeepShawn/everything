@@ -14,15 +14,23 @@ static inline void emit(uniform Splats &o,const uniform View &v,vec3 p,vec3 c,ui
   if(v.cam.aperture>0){ float coc=min(abs(iz-1.0f/v.cam.focus)*v.cam.aperture*(v.H*(1.0f/1080.0f)),60.0f); float s,co; uint h3=hashu(h2+7); sincos(TAU*u01(h3),&s,&co); float rr=sqrt(u01(hashu(h3+3)))*coc; sx+=rr*co; sy+=rr*s; }
   sx+=(u01(h)+u01(h<<12)-1.0f)*v.soft; sy+=(u01(h2)+u01(h2<<12)-1.0f)*v.soft; put(o,v,sx,sy,c); }
 
+#define sid_(s) ((s)*31U+7U)
 // ---------------------------------------------------------------- the bang: characters torn into 134M sparks
-struct BurstP { float t, weight, R, turb; float suck, heat, shutter, V; const float *txt; int mask; float glow; float cool; float swirl; float rate; float fade; };
+struct BurstP { float t, weight, R, turb; float suck, heat, shutter, V; const float *txt; int mask; float glow; float cool; float swirl; float rate; float fade; const float *src; int smask; float born[4]; float edge[3]; float mid[4]; };
 export void k_burst(uniform uint i0,uniform int n,const uniform BurstP &p,const uniform View &v,uniform Splats &o){
   foreach(i=0...n){ uint id=i0+i; uint h=hashu(id*0x9E3779B1U+0x51ED27U); int k=(int)(h>>7)&p.mask;
     #pragma ignore warning(perf)
     float x=p.txt[2*k], y=p.txt[2*k+1];
     float g1,g2,g3,g4; gauss2(id,1,g1,g2); gauss2(id,2,g3,g4); float z=g3*0.012f; x+=g1*0.0025f; y+=g2*0.0025f; vec3 c;
-    if(p.R<=0){ // the characters hover, breathing
-      float b=pnoise(V3(x*2.1f,y*2.1f,p.t*0.8f)); x+=b*0.012f; y+=pnoise(V3(x*2.1f+9.0f,y*2.1f,p.t*0.8f+4))*0.012f; float q=1-p.suck; x*=q; y*=q; z*=q; c=V3(1.0f,0.96f,0.9f)*p.glow; if(rnd(id,5)<0.06f){ x+=g1*0.10f; y+=g2*0.10f; z+=g4*0.10f; c=c*0.7f; } }
+    if(p.R<=0){ // "three" throws out strands of light that weave the other three characters; then they hover, breathing
+      int ci=(x>p.edge[0]?1:0)+(x>p.edge[1]?1:0)+(x>p.edge[2]?1:0); float tb=p.born[ci]; float tt=p.t+(rnd(id,11)-0.5f)*p.shutter; float da=tt-tb; float fl=0; vec3 tint=V3(1);
+      if(ci>0){ uint sid=h%420U; float dur=0.34f+0.20f*rnd(id,12); float q=1+(da-0.012f)/dur; if(q<=0) continue;
+        if(q<1){ int k2=(int)(hashu(sid*77U+(uint)ci*13U)>>5)&p.smask; float ax=p.src[2*k2]+g1*0.004f, ay=p.src[2*k2+1]+g2*0.004f; float e=q*q*(3-2*q); float side=(ci&1)==0?-1.0f:1.0f; float am=(0.10f+1.25f*rnd(sid,31)*rnd(sid,32))*(rnd(sid,33)<0.76f?side:-side); float arc=sin(PI*sqrt(q));
+          float bx=mix(ax,p.mid[ci],e)-0.22f*rnd(sid,34)*sin(PI*q)*(1-q), by=ay*(1-e)+am*arc+0.035f*sin(q*7+TAU*rnd(sid,35))*arc, bz=(rnd(sid,36)-0.30f)*2.0f*arc; float w=smooth(0.62f,1.0f,q); x=mix(bx,x,w); y=mix(by,y,w); z=mix(bz,z,w); fl=1-w;
+          uint m3=sid%3U; vec3 t3=m3==0?V3(2.1f,0.10f,0.16f):(m3==1?V3(0.12f,1.6f,0.30f):V3(0.16f,0.42f,2.6f)); tint=mix(V3(1),t3*1.7f,fl)*smooth(0.0f,0.12f,q); } }
+      float hit=da>0?exp(-da*8.0f):0.0f;
+      float b=pnoise(V3(x*2.1f,y*2.1f,p.t*0.8f)); x+=b*0.012f; y+=pnoise(V3(x*2.1f+9.0f,y*2.1f,p.t*0.8f+4))*0.012f; float q=1-p.suck; x*=q; y*=q; z*=q; c=V3(1.0f,0.96f,0.9f)*tint*(p.glow*(1+3.2f*hit)); if(rnd(id,5)<0.06f&&fl<=0){ x+=g1*0.10f; y+=g2*0.10f; z+=g4*0.10f; c=c*0.7f; } 
+      if(da>0&&da<0.7f&&rnd(id,41)<0.075f){ uint sp=h%3000U; float r_=(0.25f+1.7f*rnd(sid_(sp),1)*rnd(sid_(sp),2))*(1-exp(-da*5.5f)); float a_=TAU*rnd(sid_(sp),3); float tr=1-0.22f*rnd(id,42); x+=cos(a_)*r_*tr; y+=sin(a_)*r_*tr*0.8f; z+=(rnd(sid_(sp),4)-0.3f)*r_*tr; c=c*(2.6f*exp(-da*6.5f)); } }
     else { float tj=(rnd(id,11)-0.5f)*p.shutter; float R=p.R+p.V*tj; float u=rnd(id,6); uint sid=h%6500U; vec3 sd=normalize(V3(rnd(sid,1)-0.5f,rnd(sid,2)-0.5f,rnd(sid,3)-0.5f)); float cl_=rnd(sid,7); float sp=(0.55f+0.95f*rnd(sid,4)*rnd(sid,8)); float len_=0.05f+0.30f*cl_*cl_; vec3 q=sd*(R*sp*(1-len_*u*u)); 
       vec3 s=q*(1.7f/(0.5f+R))+V3(3.1f); q=q+V3(pnoise(s*2.0f),pnoise(s*2.0f+V3(17.0f,0,0)),pnoise(s*2.0f+V3(0,31.0f,0)))*(p.turb*R*0.10f); x=q.x+g1*0.0015f*R; y=q.y+g2*0.0015f*R; z=q.z+g3*0.0015f*R;
       float hot=(1-u)*(1-u); float T=1500.0f+p.heat*(0.15f+0.95f*hot*rnd(sid,9)); c=blackbody(T)*(p.fade*(0.05f+5.0f*hot*hot)*(0.10f+6.0f*pow(rnd(sid,10),9.0f))); }

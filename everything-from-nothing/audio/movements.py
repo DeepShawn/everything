@@ -60,6 +60,16 @@ for h in range(1,15):
     for c_ in range(2): _y[c_]+=np.sin(TAU*h*_p*(1+0.0*c_)+0.5*c_*h)*h**-0.85*np.clip((15000-_f*h)/3000,0,1)*np.clip(_f*h/28,0,1)
 fx(26.0,(np.tanh(_y*0.9)*(ss(26.6,29.9,_t)**1.6)).astype(np.float32),0.52); fx(28.0,riser(1.985,400,12000,1.5,2.4,sd(),True,45,81),0.45)
 fx(30.0,boom(2.2,140,45,0.5,sd(),0.5),0.85); X(30.0,0.9); K(30.0,1.0); put('fx',30.0,additive,415.0,0.02,A([1,.5]),A([1,1.5]),A([.16,.1]),0.001,0.6,2.,sd(),g=0.35)
+# white light comes apart (30.0-30.5): red, green and blue are the three notes of a triad, sliding from far away into place; then "three" begets the other characters, one blow each
+_s=SEED[0]; SEED[0]=3000
+for i_,(m0,m1,p_) in enumerate(((38,62,-.75),(93,65,0.),(50,69,.75))):
+    _n=int(.5*SR); _u=np.arange(_n)/_n; _f=mtof(m0+(m1-m0)*(0.35*_u**.5+0.65*_u**4)); _c=np.cumsum(_f)/SR; _y=sum(np.sin(TAU*h*_c*(1+.0015*d)+h*i_)*h**-.9*np.clip((14000-_f*h)/3000,0,1) for h in range(1,14) for d in (-1,1)); _y=np.tanh(_y*(.35+1.1*_u**2))*(.30+.70*_u**2.2)*np.minimum(1,_u*60)*np.minimum(1,(1-_u)*90)
+    fx(30.0,np.stack([_y,_y]).astype(np.float32),0.20,p_)
+fx(30.02,riser(.478,500,12500,1.2,2.6,sd(),False),0.42)
+for i_,(t,v,y_,p_,m_) in enumerate(((30.5,.0,TK3,0,62),(30.75,.70,TK2,-.25,65),(31.0,.82,TK,.10,69),(31.25,1.0,TK3,.30,74))):
+    if v>0: TKO(t,v,y_,p_); fx(t-.25,whoosh(.42,.25,500,7500,900,.8,sd(),-.8,p_*2.2),.30); fx(t,boom(.9,120,44,.28,sd(),.35),.22*v,p_)
+    for k_,q_ in ((m_,1.),(m_+12,.6),(m_+19,.35)): bell(t,k_,.85*q_,p_,'fx',1.6)
+SEED[0]=_s
 # ===== V. three begets all things (30.5-50)
 TKO(30.5,1.1,TK3); subn(30.5,26,1.15,0.85,0.01,0.1); vox(30.5,(38,50,57,62),1.15,0.75,(3,3),0.15,0.12); brass(30.5,(26,38),0.9,0.5,0.02,0.3,900,400); rcrash(31.97,1.4,0.75); fx(30.97,reverse(boom(1.0,120,60,0.4,sd(),0)),0.35)
 fx(32.0,boom(7.0,100,25.5,2.3,sd(),1.3),1.05); fx(32.0,crash(2.6,sd(),6.5,1700),0.60,-0.5); fx(32.004,crash(2.2,sd(),6,2400),0.55,0.5); TKO(32,1.3,TK3); TKO(32,1.0); K(32,1.2); subn(32,26,3.6,1.0,0.005,0.8)
