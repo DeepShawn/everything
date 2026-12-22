@@ -1,0 +1,123 @@
+// common.isph -- the whole "standard library" of the film. No engine underneath.
+#pragma once
+typedef float<2> vec2;
+typedef float<3> vec3;
+#undef PI
+#define PI  3.14159265358979f
+#define TAU 6.28318530717959f
+
+struct Cam {                 // pinhole + thin lens
+  float pos[3], r[3], u[3], f[3];
+  float focal;               // 1/tan(fovy/2)
+  float aperture;            // CoC scale (pixels*units @1080p)
+  float focus;               // focus distance
+  float pad;
+};
+
+// ---------------------------------------------------------------- vectors
+static inline vec3 V3(float x,float y,float z){ vec3 r={x,y,z}; return r; }
+static inline vec3 V3(float x){ vec3 r={x,x,x}; return r; }
+static inline uniform vec3 UV3(uniform float x,uniform float y,uniform float z){ uniform vec3 r={x,y,z}; return r; }
+static inline uniform vec3 UV3(const uniform float a[]){ uniform vec3 r={a[0],a[1],a[2]}; return r; }
+static inline vec2 V2(float x,float y){ vec2 r={x,y}; return r; }
+static inline float dot(vec3 a,vec3 b){ return a.x*b.x+a.y*b.y+a.z*b.z; }
+static inline float dot(vec2 a,vec2 b){ return a.x*b.x+a.y*b.y; }
+static inline uniform float dot(uniform vec3 a,uniform vec3 b){ return a.x*b.x+a.y*b.y+a.z*b.z; }
+static inline vec3 cross(vec3 a,vec3 b){ return V3(a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x); }
+static inline uniform vec3 cross(uniform vec3 a,uniform vec3 b){ return UV3(a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x); }
+static inline float length(vec3 a){ return sqrt(dot(a,a)); }
+static inline float length(vec2 a){ return sqrt(dot(a,a)); }
+static inline uniform float length(uniform vec3 a){ return sqrt(dot(a,a)); }
+static inline vec3 normalize(vec3 a){ return a*rsqrt(max(dot(a,a),1e-30f)); }
+static inline uniform vec3 normalize(uniform vec3 a){ return a*(1.0f/sqrt(max(dot(a,a),1e-30f))); }
+static inline float sat(float x){ return clamp(x,0.0f,1.0f); }
+static inline uniform float sat(uniform float x){ return clamp(x,0.0f,1.0f); }
+static inline float mix(float a,float b,float t){ return a+(b-a)*t; }
+static inline uniform float mix(uniform float a,uniform float b,uniform float t){ return a+(b-a)*t; }
+static inline vec3 mix(vec3 a,vec3 b,float t){ return a+(b-a)*t; }
+static inline uniform vec3 mix(uniform vec3 a,uniform vec3 b,uniform float t){ return a+(b-a)*t; }
+static inline float smooth(float a,float b,float x){ float t=sat((x-a)/(b-a)); return t*t*(3.0f-2.0f*t); }
+static inline uniform float smooth(uniform float a,uniform float b,uniform float x){ uniform float t=sat((x-a)/(b-a)); return t*t*(3.0f-2.0f*t); }
+static inline float fract(float x){ return x-floor(x); }
+static inline uniform float fract(uniform float x){ return x-floor(x); }
+static inline float sqr(float x){ return x*x; }
+static inline uniform float sqr(uniform float x){ return x*x; }
+static inline vec3 vabs(vec3 a){ return V3(abs(a.x),abs(a.y),abs(a.z)); }
+static inline vec3 vmin(vec3 a,vec3 b){ return V3(min(a.x,b.x),min(a.y,b.y),min(a.z,b.z)); }
+static inline vec3 vmax(vec3 a,vec3 b){ return V3(max(a.x,b.x),max(a.y,b.y),max(a.z,b.z)); }
+static inline vec3 vexp(vec3 a){ return V3(exp(a.x),exp(a.y),exp(a.z)); }
+static inline vec3 reflect(vec3 d,vec3 n){ return d-n*(2.0f*dot(d,n)); }
+static inline float lum(vec3 c){ return dot(c,V3(0.2126f,0.7152f,0.0722f)); }
+static inline void rot(float &x,float &y,float a){ float c,s; sincos(a,&s,&c); float X=c*x-s*y; y=s*x+c*y; x=X; }
+static inline void rotu(float &x,float &y,uniform float a){ uniform float c=cos(a),s=sin(a); float X=c*x-s*y; y=s*x+c*y; x=X; }
+
+// ---------------------------------------------------------------- hashing
+static inline uint hashu(uint x){ x^=x>>16; x*=0x7feb352dU; x^=x>>15; x*=0x846ca68bU; x^=x>>16; return x; }
+static inline uint hash2(int x,int y){ return hashu((uint)x*0x9E3779B1U ^ (uint)y*0x85EBCA77U); }
+static inline uint hash3(int x,int y,int z){ return hashu((uint)x*0x9E3779B1U ^ (uint)y*0x85EBCA77U ^ (uint)z*0xC2B2AE3DU); }
+static inline float u01(uint h){ return (float)(int)(h>>8)*(1.0f/16777216.0f); }
+static inline float rnd(uint i,uniform uint salt){ return u01(hashu(i*0x9E3779B1U+salt*0x7F4A7C15U)); }
+// low-discrepancy (integer Weyl) sequence: essentially free random numbers
+static inline float weyl(uint i,uniform uint a){ return u01(i*a); }
+#define WA 3242174889U
+#define WB 2447445414U
+#define WC 1847483629U
+#define WD 1394611051U
+// Box-Muller
+static inline void gauss2(uint i,uniform uint salt,float &a,float &b){
+  float r=sqrt(-2.0f*log(max(rnd(i,salt),1e-7f))); float s,c; sincos(TAU*rnd(i,salt+77),&s,&c); a=r*c; b=r*s; }
+// cheap lattice hash (one multiply round, good enough for noise)
+static inline uint lat3(int x,int y,int z){ uint h=(uint)x*0x8DA6B343U ^ (uint)y*0xD8163841U ^ (uint)z*0xCB1AB31FU; h^=h>>13; h*=0x5bd1e995U; return h^(h>>15); }
+static inline uint lat2(int x,int y){ uint h=(uint)x*0x8DA6B343U ^ (uint)y*0xD8163841U; h^=h>>13; h*=0x5bd1e995U; return h^(h>>15); }
+
+// ---------------------------------------------------------------- noise
+static inline float vnoise(vec2 p){              // value noise [-1,1]
+  float fx=floor(p.x),fy=floor(p.y); int ix=(int)fx,iy=(int)fy; float x=p.x-fx,y=p.y-fy;
+  float u=x*x*x*(x*(x*6-15)+10), v=y*y*y*(y*(y*6-15)+10);
+  float a=u01(lat2(ix,iy)),b=u01(lat2(ix+1,iy)),c=u01(lat2(ix,iy+1)),d=u01(lat2(ix+1,iy+1));
+  return (a+(b-a)*u+((c-a)+(a-b-c+d)*u)*v)*2.0f-1.0f; }
+static inline float vnoise(vec3 p){
+  float fx=floor(p.x),fy=floor(p.y),fz=floor(p.z); int ix=(int)fx,iy=(int)fy,iz=(int)fz;
+  float x=p.x-fx,y=p.y-fy,z=p.z-fz; float u=x*x*(3-2*x),v=y*y*(3-2*y),w=z*z*(3-2*z);
+  float a=mix(u01(lat3(ix,iy,iz)),u01(lat3(ix+1,iy,iz)),u), b=mix(u01(lat3(ix,iy+1,iz)),u01(lat3(ix+1,iy+1,iz)),u);
+  float c=mix(u01(lat3(ix,iy,iz+1)),u01(lat3(ix+1,iy,iz+1)),u), d=mix(u01(lat3(ix,iy+1,iz+1)),u01(lat3(ix+1,iy+1,iz+1)),u);
+  return mix(mix(a,b,v),mix(c,d,v),w)*2.0f-1.0f; }
+static inline float grd(uint h,float x,float y,float z){ // 12-edge gradient
+  uint k=h>>28; float u=k<8?x:y; float v=k<4?y:((k==12||k==14)?x:z); return ((k&1)!=0?-u:u)+((k&2)!=0?-v:v); }
+static inline float pnoise(vec3 p){              // Perlin gradient noise ~[-1,1]
+  float fx=floor(p.x),fy=floor(p.y),fz=floor(p.z); int ix=(int)fx,iy=(int)fy,iz=(int)fz;
+  float x=p.x-fx,y=p.y-fy,z=p.z-fz;
+  float u=x*x*x*(x*(x*6-15)+10), v=y*y*y*(y*(y*6-15)+10), w=z*z*z*(z*(z*6-15)+10);
+  float a=mix(grd(lat3(ix,iy,iz),x,y,z),grd(lat3(ix+1,iy,iz),x-1,y,z),u);
+  float b=mix(grd(lat3(ix,iy+1,iz),x,y-1,z),grd(lat3(ix+1,iy+1,iz),x-1,y-1,z),u);
+  float c=mix(grd(lat3(ix,iy,iz+1),x,y,z-1),grd(lat3(ix+1,iy,iz+1),x-1,y,z-1),u);
+  float d=mix(grd(lat3(ix,iy+1,iz+1),x,y-1,z-1),grd(lat3(ix+1,iy+1,iz+1),x-1,y-1,z-1),u);
+  return mix(mix(a,b,v),mix(c,d,v),w); }
+static inline float fbm(vec3 p,uniform int oct){ float s=0,a=0.5f; for(uniform int i=0;i<oct;i++){ s+=a*pnoise(p); a*=0.5f;
+    p=V3(1.6f*p.y+1.2f*p.z, -1.6f*p.x+0.72f*p.y*1.2f-0.96f*p.z, -1.2f*p.x-0.96f*p.y+1.28f*p.z)+V3(17.3f,-9.1f,5.7f); } return s; }
+static inline float vfbm(vec3 p,uniform int oct){ float s=0,a=0.5f; for(uniform int i=0;i<oct;i++){ s+=a*vnoise(p); a*=0.5f;
+    p=V3(1.6f*p.y+1.2f*p.z, -1.6f*p.x+0.864f*p.y-0.96f*p.z, -1.2f*p.x-0.96f*p.y+1.28f*p.z)+V3(17.3f,-9.1f,5.7f); } return s; }
+
+// ---------------------------------------------------------------- colour
+// linear-RGB blackbody chromaticity (normalised to luminance ~1), T in kelvin. Fit to CIE locus.
+static inline vec3 blackbody(float T){
+  float t=clamp(T,900.0f,40000.0f)/100.0f; vec3 c;
+  c.x = t<=66?1.0f:1.2929362f*pow(max(t-60,0.01f),-0.1332047592f);
+  c.y = t<=66?0.39008158f*log(t)-0.63184144f:1.1298909f*pow(max(t-60,0.01f),-0.0755148492f);
+  c.z = t>=66?1.0f:(t<=19?0.0f:0.54320679f*log(max(t-10,0.01f))-1.19625409f);
+  c.x=sat(c.x); c.y=sat(c.y); c.z=sat(c.z);
+  c=V3(pow(c.x,2.2f),pow(c.y,2.2f),pow(c.z,2.2f));
+  return c*(1.0f/max(lum(c),0.05f)); }
+static inline vec3 cospal(float t,uniform vec3 a,uniform vec3 b,uniform vec3 c,uniform vec3 d){
+  return V3(a.x+b.x*cos(TAU*(c.x*t+d.x)),a.y+b.y*cos(TAU*(c.y*t+d.y)),a.z+b.z*cos(TAU*(c.z*t+d.z))); }
+
+// ---------------------------------------------------------------- sampling
+static inline float ign(float x,float y,uniform int f){ // interleaved gradient noise, animated
+  x+=5.588238f*(f&63); y+=5.588238f*(f&63); return fract(52.9829189f*fract(0.06711056f*x+0.00583715f*y)); }
+static inline vec3 camray(const uniform Cam &c,float sx,float sy){ // sx,sy in [-aspect,aspect]x[-1,1]
+  return normalize(UV3(c.r)*sx+UV3(c.u)*sy+UV3(c.f)*c.focal); }
+
+// ---------------------------------------------------------------- motion vectors: where does world point w go while the shutter is open?
+static inline void motionv(const uniform Cam &a,const uniform Cam &b,vec3 w,uniform int W,uniform int H,float &vx,float &vy){
+  vec3 d=w-UV3(a.pos),e=w-UV3(b.pos); uniform float fa=a.focal*0.5f*H,fb=b.focal*0.5f*H; float za=max(dot(d,UV3(a.f)),1e-4f),zb=max(dot(e,UV3(b.f)),1e-4f);
+  vx=dot(e,UV3(b.r))/zb*fb-dot(d,UV3(a.r))/za*fa; vy=-(dot(e,UV3(b.u))/zb*fb-dot(d,UV3(a.u))/za*fa); }
