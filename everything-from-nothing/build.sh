@@ -8,5 +8,5 @@ for p in "${pids[@]}"; do wait $p; done; pids=()
 stale(){ [ ! -f $B/c_$1.o ] || [ ! -f $B/c_$1.d ] && return 0; for d in $(sed -e 's/^[^:]*://' -e 's/\\$//' $B/c_$1.d); do [[ $d == /* ]] && continue; [ $d -nt $B/c_$1.o ] && return 0; done; return 1; }
 for f in src/*.cpp; do n=$(basename $f .cpp); if stale $n; then ( g++ -std=c++17 -O2 -march=native -fopenmp -MMD -I$B -Isrc -c $f -o $B/c_$n.o 2> $B/c_$n.log || { grep -E "error" -A3 $B/c_$n.log | head -40; rm -f $B/c_$n.o; exit 1; } ) & pids+=($!); fi; done
 for p in "${pids[@]}"; do wait $p; done
-g++ -fopenmp $B/c_*.o $(ls src/*.ispc | xargs -n1 basename | sed "s|\(.*\).ispc|$B/\1.o|") -o $B/film.new && mv $B/film.new $B/film
-echo built
+g++ -no-pie -fopenmp $B/c_*.o $(ls src/*.ispc | xargs -n1 basename | sed "s|\(.*\).ispc|$B/\1.o|") -o $B/film.new || { echo 'LINK FAILED'; exit 1; }
+mv $B/film.new $B/film; echo built

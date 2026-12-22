@@ -2,7 +2,7 @@
 #include "common.isph"
 #define MAXB 8192
 struct Splats { int n; int idx[MAXB+64]; float r[MAXB+64], g[MAXB+64], b[MAXB+64]; };
-struct TideP { Cam cam; int W,H,frame,K; int J; float dPhi; float psic; float rcam; const float *lens; const float *occ; float X0[3],V0[3]; float tau,taufree,shutter; float R; float weight,heat,cool,dop; float spin; float hot; float soft; float rout; float knots; float focus; float maxw; float pad[2]; };
+struct TideP { Cam cam; int W,H,frame,K; int J; float dPhi; float psic; float rcam; const float *lens; const float *occ; float X0[3],V0[3]; float tau,taufree,shutter; float R; float weight,heat,cool,dop; float spin; float hot; float soft; float rout; float knots; float focus; float maxw; float ember; float corona; };
 // the lens map: row j = swept angle, column k = ray angle at the camera (dense around the critical angle), value u = 1/r
 static inline uniform float psiof(uniform float s,uniform float pc){ return s<0?pc+pc*s*s*s:pc+(3.14159265f-pc)*s*s*s; }
 static inline float psiof(float s,uniform float pc){ return s<0?pc+pc*s*s*s:pc+(3.14159265f-pc)*s*s*s; }
@@ -27,14 +27,16 @@ static inline bool image(const uniform TideP &p,float Phi,float r,float &psi,flo
   F=sin(psi)*up*up*up*sqrt(1+slope*slope)/(max(abs(sin(Phi)),0.012f)*dudpsi); return true; }
 export void k_tide(uniform uint i0,uniform int n,const uniform TideP &p,uniform Splats &o){
   uniform vec3 cp=UV3(p.cam.pos); uniform float rc=length(cp); uniform vec3 up=cp*(1/rc); uniform float fp=p.cam.focal*0.5f*p.H; uniform vec3 C0=UV3(p.X0),Vc=UV3(p.V0); uniform vec3 ax=normalize(cross(C0,Vc));
-  foreach(i=0...n){ vec3 axv=ax; vec3 upv=up; vec3 cpv=cp; vec3 C0v=C0; vec3 Vcv=Vc; uint id=i0+i; float u=weyl(id,WA),ct=2*weyl(id,WB)-1,ph=TAU*weyl(id,WC); float st=sqrt(max(1-ct*ct,0.0f)); vec3 e=V3(st*cos(ph),ct,st*sin(ph)); float rr=pow(u,0.42f); vec3 d0=e*rr;
-    float n1=fbm(d0*2.6f+V3(11.0f),3), n2=pnoise(d0*7.0f+V3(3.0f)); float w=p.weight*mix(1.0f,0.08f+5.0f*sqr(sat(0.42f+1.5f*n1+0.5f*n2)),p.knots); float tj=(rnd(id,21)-0.5f)*p.shutter; float tau=p.tau+tj;
+  foreach(i=0...n){ vec3 axv=ax; vec3 upv=up; vec3 cpv=cp; vec3 C0v=C0; vec3 Vcv=Vc; uint id=i0+i; uint ie=rnd(id,33)<p.ember?(id&0xFFFFFF00U)+77:id; float u=weyl(ie,WA),ct=2*weyl(ie,WB)-1,ph=TAU*weyl(ie,WC); float st=sqrt(max(1-ct*ct,0.0f)); vec3 e=V3(st*cos(ph),ct,st*sin(ph)); float rr=pow(u,0.40f); float cw=1; 
+    if(rnd(ie,41)<0.16f){ float fl=pnoise(e*3.1f+V3(5.0f))+0.5f*pnoise(e*8.3f+V3(1.0f)); float ex=pow(rnd(ie,42),2.2f)*(0.25f+2.2f*sqr(sat(0.35f+1.3f*fl))); rr=1+ex; cw=p.corona*exp(-ex*1.2f); } // corona and prominences
+    vec3 d0=e*rr;
+    float n1=fbm(d0*2.6f+V3(11.0f),3), n2=pnoise(d0*7.0f+V3(3.0f)), n3=pnoise(d0*17.0f+V3(8.0f)); float w=p.weight*cw*mix(1.0f,0.03f+7.0f*pow(sat(0.40f+1.3f*n1+0.7f*n2+0.45f*n3),3.0f),p.knots); float tj=(rnd(id,21)-0.5f)*p.shutter; float tau=p.tau+tj;
     // free fall since the star came apart; before that it is one solid ball
     vec3 x=C0v+d0*p.R; vec3 v=Vcv+cross(axv,d0)*(p.R*p.spin); float T=tau-p.taufree; bool gone=false; vec3 h=cross(x,v); float L2=dot(h,h);
     if(T<=0){ x=x+Vcv*T; } else { float r2=dot(x,x); float ir=rsqrt(r2); float ir2=ir*ir; vec3 a=x*(-(0.5f*ir2*ir+1.5f*L2*ir2*ir2*ir)); float t=0;
       for(uniform int s=0;s<700;s++){ if(t>=T||gone) break; float r=sqrt(r2); float dt=min(0.085f*r*sqrt(r),T-t); v=v+a*(0.5f*dt); x=x+v*dt; r2=dot(x,x); ir=rsqrt(r2); ir2=ir*ir; a=x*(-(0.5f*ir2*ir+1.5f*L2*ir2*ir2*ir)); v=v+a*(0.5f*dt); t+=dt; if(r2<1.08f) gone=true; } }
     if(gone) continue; float r=length(x); if(r>40) continue; vec3 xh=x*(1/r); float cP=clamp(dot(xh,upv),-1.0f,1.0f); vec3 tg=xh-upv*cP; float sP=length(tg); if(sP<1e-5f) continue; tg=tg*(1/sP); float Ph=acos(cP);
-    float gam=sqrt(1+dot(v,v)); vec3 bt=v*(1/gam); float hotn=0.72f+0.9f*sat(0.5f+n1); float Tm=p.heat*hotn*(0.45f+0.55f*pow(3.0f/max(r,1.5f),0.6f)*p.hot+0.55f*(1-p.hot)); float D=length(x-cpv);
+    float gam=sqrt(1+dot(v,v)); vec3 bt=v*(1/gam); float hotn=0.50f+1.35f*sqr(sat(0.5f+n1+0.35f*n2)); float Tm=p.heat*hotn*(0.45f+0.55f*pow(3.0f/max(r,1.5f),0.6f)*p.hot+0.55f*(1-p.hot)); float D=length(x-cpv);
     for(uniform int im=0;im<3;im++){ float Phi=im==0?Ph:(im==1?TAU-Ph:TAU+Ph); vec3 tk=im==1?tg*-1.0f:tg; float psi,F,sl; if(!image(p,Phi,r,psi,F,sl)) continue;
       float sn,cs; sincos(psi,&sn,&cs); vec3 d=upv*(-cs)+tk*sn; float z=dot(d,UV3(p.cam.f)); if(z<0.08f) continue; float iz=1/z; float sx=dot(d,UV3(p.cam.r))*iz*fp,sy=dot(d,UV3(p.cam.u))*iz*fp;
       // photon direction where it was emitted: Doppler, beaming, gravitational redshift
