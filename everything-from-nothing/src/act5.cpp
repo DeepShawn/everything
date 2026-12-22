@@ -27,7 +27,7 @@ static void tide(D t,Frame&f,const ispc::Cam&cam,D rc,const vector<float>&occ){ 
   SP.begin(f.W,f.H); SP.run(N,[&](uint32_t a,int n,ispc::Splats&o){ ispc::k_tide(a,n,p,o); },2048); SP.end_smooth(f,22.0f); }
 void act5(D t,Frame&f,ispc::Grade&g){
   static const float*sky=0; if(!sky) sky=(const float*)mapfile(g_dir+"sky.bin",0);
-  ispc::HoleP p; memset(&p,0,sizeof p); p.W=f.W;p.H=f.H;p.frame=g_frame; p.t=t-100; p.sky=sky;p.sw=SW;p.sh=SH; p.rout=12.5; p.disc=1; p.doppler=0.72; p.turb=1.0; p.dens=1.0; p.heat=6100; p.gain=8.5; p.skygain=9.0; p.stars=0.8; p.shutter=0.9/FPS; p.spp=max(1,(int)lrint(4*g_q)); p.fine=0.5;
+  ispc::HoleP p; memset(&p,0,sizeof p); p.W=f.W;p.H=f.H;p.frame=g_frame; p.t=t-100; p.sky=sky;p.sw=SW;p.sh=SH; p.rout=12.5; p.disc=1; p.doppler=0.72; p.turb=1.0; p.dens=1.0; p.heat=6100; p.gain=8.5; p.skygain=9.0; p.stars=0.8; p.shutter=0.9/FPS; p.spp=max(1,(int)lrint(4*g_q*(1+3*ss(147.6,148.6,t)))); /* the disc is behind us, only stars rush past: they need more rays, and they are cheap */ p.fine=0.5;
   D az; V pos=hpos(t,az); D a2; V v=(hpos(t+0.004,a2)-hpos(t-0.004,a2))*125.0; p.vel[0]=v.x;p.vel[1]=v.y;p.vel[2]=v.z;
   V r(sin(az),0,-cos(az)); V fw=norm(pos*-1.0); D skim=sss(139.4,141.6,t)*(1-sss(142.8,145.4,t)); fw=rotv(fw,V(0,1,0),0.13*skim); r=rotv(r,V(0,1,0),0.13*skim); r=norm(r-fw*dot(r,fw)); fw=rotv(fw,r,0.215*skim); /* leave the sky above the hole to the jet */
   D flip=sss(150.2,152.0,t); fw=rotv(fw,r,flip*3.14159265358979); D roll=kf(t,{{128,-0.10},{134,0.10},{138,0.26},{140.6,0.07},{142.8,-0.10},{146,0.25},{150,0.9},{153,1.25},{156,1.5}}); D fov=kf(t,{{128,30},{133,36},{138,44},{141.4,54},{143.4,58},{147,52},{150,64},{152,78},{156,70}});
