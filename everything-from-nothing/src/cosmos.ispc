@@ -113,12 +113,12 @@ export void bake_gal(uniform unsigned int64 i0,uniform int n,uniform Star out[],
       x+=d.x*turb; z+=d.z*turb; y+=d.y*turb*0.09f; r=sqrt(x*x+z*z); th=atan2(z,x); }
     float tau=dustf(r,th,b.pitch); if(rnd(id,30)<0.0025f&&u>0.13f){ c=c*(4.0f+18.0f*rnd(id,31)*rnd(id,31)); }
     out[i].x=x; out[i].y=y; out[i].z=z; out[i].c=enc(c,tau); } }
-struct GalP { const Star *s; float weight; float cen[3]; float R[9]; float size; float ang; float dustk; float vel[3]; float shutter; float nearfade; float cap; float core; float giant; };
+struct GalP { const Star *s; float weight; float cen[3]; float R[9]; float size; float ang; float dustk; float vel[3]; float shutter; float nearfade; float cap; float core; float giant;  int only; float gnew; };
 export void k_gal(uniform unsigned int64 i0,uniform int n,const uniform GalP &p,const uniform View &v,uniform Splats &o){
   uniform float ca=cos(p.ang),sa=sin(p.ang); const uniform Star * uniform S=p.s+i0; // camera height above the disc plane, in galaxy frame
   uniform vec3 cp=(UV3(v.cam.pos)-UV3(p.cen))*(1.0f/p.size); uniform float cy=p.R[3]*cp.x+p.R[4]*cp.y+p.R[5]*cp.z;
   uniform float *uniform base=(uniform float * uniform)S;
-  for(uniform int i=0;i<n;i+=programCount){ float x,y,z,cf; aos_to_soa4(&base[i*4],&x,&y,&z,&cf); if(i+programIndex>=n) continue; uint c8=(uint)intbits(cf); uint id=(uint)(i0+i+programIndex);
+  for(uniform int i=0;i<n;i+=programCount){ float x,y,z,cf; aos_to_soa4(&base[i*4],&x,&y,&z,&cf); if(i+programIndex>=n) continue; uint c8=(uint)intbits(cf); uint id=(uint)(i0+i+programIndex); uint gh0=hashu(id*0x632BE5ABU+77U); if(p.only!=0&&((gh0&4095U)!=0)&&((gh0&511U)!=0||p.gnew<=0)) continue; /* second pass: the resolved stars alone */
     float X=ca*x-sa*z, Z=sa*x+ca*z;
     vec3 c=V3(D8(0),D8(8),D8(16)); c=c*c*c*16.0f; float Lr=min(dot(c,V3(0.3333f)),2.0f); float tau=(float)(int)(c8>>24)*(1.0f/40.0f);
     // rotate to world
@@ -127,7 +127,7 @@ export void k_gal(uniform unsigned int64 i0,uniform int n,const uniform GalP &p,
     float fr=cy>y?0.5f-0.5f*y*rsqrt(y*y+0.000008f):0.5f+0.5f*y*rsqrt(y*y+0.000008f); fr=sat(fr); float t2=tau*fr*p.dustk/max(ct,0.16f); c=V3(c.x*exp(-0.72f*t2),c.y*exp(-1.0f*t2),c.z*exp(-1.42f*t2));
     uint h=hashu(id*0x9E3779B1U+(uint)v.frame*0x7F4A7C15U); float tj=(u01(hashu(h+11))-0.5f)*p.shutter; w=w-UV3(p.vel)*tj;
     float q=dl/p.size; float fl=min(1.0f/(q*q),p.cap); c=c*(p.weight*fl*smooth(0.0f,p.nearfade,q));
-    uint gh=hashu(id*0x632BE5ABU+77U); if((gh&4095U)==0&&p.giant>0){ // one in 4096 is a giant: resolved, bright, drawn smoothly so it does not twinkle
+    uint gh=hashu(id*0x632BE5ABU+77U); if(p.only!=0||((gh&4095U)==0&&p.giant>0)){ if((gh&4095U)!=0) c=c*p.gnew; // one in 4096 is a giant: resolved, bright, drawn smoothly so it does not twinkle
       float l=u01(hashu(gh+3)); vec3 cg=(c+V3(dot(c,V3(0.3333f)))*0.35f)*(p.giant*(0.10f+6.5f*l*l*l*l)*(0.10f+1.25f*Lr*Lr)*(1.0f/64.0f)); vec3 w0=w+UV3(p.vel)*tj; for(uniform int k=0;k<64;k++){ float tk=((k+u01(hashu(h+31*k)))*(1.0f/64.0f)-0.5f)*p.shutter; emit(o,v,w0-UV3(p.vel)*tk,cg,hashu(h+977U*k)); } }
     else emit(o,v,w,c,h); } }
 
