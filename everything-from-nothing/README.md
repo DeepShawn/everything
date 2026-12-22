@@ -7,9 +7,28 @@
 第一帧，黑幕上亮起一个像素。镜头朝它飞去，里面是一切：弦、海、三体、大爆炸、宇宙网、星系、行星、云海、城市、分形、黑洞。
 最后整个宇宙缩回一个像素，而那个像素，只是一万四千多个世界中的一个。
 
-成片：`Everything_From_Nothing_1080p60.mp4`（1920×1080，60 fps，立体声）
+![剧照](stills.jpg)
 
-> **光敏提示**：片中有闪电、爆炸和高速闪烁的画面（集中在 0:32、0:50、1:16–1:20、1:34、2:54）。光敏性癫痫患者请勿观看。建议全屏、戴耳机。
+## 成片
+
+| 文件 | 规格 | 说明 |
+|---|---|---|
+| `Everything_From_Nothing_1080p60.mp4` | 1920×1080，60 fps，H.264 约 4.1 Mbps，AAC 256 kbps | 下载即可播放 |
+| `full_quality/` 里的四个分卷 | 1920×1080，60 fps，H.264 约 15.7 Mbps，AAC 320 kbps | 细节更足，尤其是分形、城市和片尾；先合并再播放 |
+
+合并完整画质版（在 `full_quality` 文件夹里执行）：
+
+```bash
+# Windows（命令提示符）
+copy /b Everything_From_Nothing_1080p60_full.mp4.part1 + Everything_From_Nothing_1080p60_full.mp4.part2 + Everything_From_Nothing_1080p60_full.mp4.part3 + Everything_From_Nothing_1080p60_full.mp4.part4 Everything_From_Nothing_1080p60_full.mp4
+
+# macOS / Linux
+cat Everything_From_Nothing_1080p60_full.mp4.part{1..4} > Everything_From_Nothing_1080p60_full.mp4
+```
+
+合并后的 SHA-256：随成片一起提交
+
+> **光敏提示**：片中有爆炸、闪电和高速掠过的强光（0:05–0:07、0:32、1:16–1:24、1:57–2:00、2:49–2:51 最密集）。光敏性癫痫患者请勿观看。建议全屏、戴耳机。
 
 ## 时间线
 
