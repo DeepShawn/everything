@@ -50,12 +50,14 @@ static inline vec3 trace(const uniform HoleP &p,vec3 x,vec3 v,float jit,float px
   return col; }
 export void hole_tile(const uniform HoleP &p,uniform int x0,uniform int y0,uniform int x1,uniform int y1,uniform float out[]){
   uniform int N=p.W*p.H; uniform float asp=(uniform float)p.W/p.H; uniform float pxa=2.0f/(p.H*p.cam.focal);
-  foreach_tiled(y=y0...y1,x=x0...x1){ vec3 acc=V3(0); float o1=0; float o2=0; 
-    for(uniform int s=0;s<p.spp;s++){ uint h=hashu((uint)(y*p.W+x)*0x9E3779B1U+(uint)(p.frame*64+s)*0x7F4A7C15U); float jx=fract(ign(x,y,p.frame)+0.754877666f*s), jy=fract(ign(x+17.0f,y+59.0f,p.frame)+0.569840296f*s); jx=(jx<0.5f?sqrt(2*jx)-1:1-sqrt(2-2*jx))*0.8f+0.5f; jy=(jy<0.5f?sqrt(2*jy)-1:1-sqrt(2-2*jy))*0.8f+0.5f;
+  foreach_tiled(y=y0...y1,x=x0...x1){ vec3 acc=V3(0); float o1=0; float o2=0; float r00=u01(hashu((uint)(y*p.W+x)*0x9E3779B1U+(uint)(p.frame*64)*0x7F4A7C15U));
+    // light that circled the hole once or twice arrives in rings a few pixels wide: those pixels get many more rays
+    int ns=p.spp; { vec3 d0=camray(p.cam,((x+0.5f)*2.0f/p.W-1)*asp,1-(y+0.5f)*2.0f/p.H); uniform vec3 cp=UV3(p.cam.pos); uniform float cr=length(cp); uniform float ff=p.hover?sqrt(p.eps/(1+p.eps)):sqrt(1-1/cr); uniform float rr=p.hover?1+p.eps:cr; float ca=dot(d0,cp)*(1/cr); float b=sqrt(max(1-ca*ca,0.0f))*rr/ff; uniform float pb=1.3f*pxa*rr/ff; uniform int s2=max(p.spp,min(p.spp*6,32)), s1=max(p.spp,min(p.spp*2,16)); if(b>2.592f-pb&&b<2.624f+pb) ns=s2; else if(b>2.56f-pb&&b<2.78f+pb) ns=s1; }
+    for(int s=0;s<ns;s++){ float ju=(s+r00)/ns; float jx=fract(ign(x,y,p.frame)+0.754877666f*s), jy=fract(ign(x+17.0f,y+59.0f,p.frame)+0.569840296f*s); jx=(jx<0.5f?sqrt(2*jx)-1:1-sqrt(2-2*jx))*0.8f+0.5f; jy=(jy<0.5f?sqrt(2*jy)-1:1-sqrt(2-2*jy))*0.8f+0.5f;
       float sx=((x+jx)*2.0f/p.W-1)*asp, sy=1-(y+jy)*2.0f/p.H; vec3 d=camray(p.cam,sx,sy); vec3 c=V3(0); float tA=0; float tB=0; float jt=fract(ign(x+31.0f,y+11.0f,p.frame)+0.618034f*s);
       vec3 pos=UV3(p.cam.pos)+UV3(p.vel)*((jt-0.5f)*p.shutter);
       if(p.hover){ // static observer a hair above the horizon: only a shrinking cone of sky survives
-        uniform vec3 up=normalize(UV3(p.cam.pos)); uniform float r=1+p.eps, f=sqrt(p.eps/r); float ca=dot(d,up); vec3 tg=d-up*ca; float sa=length(tg); tg=tg*(1/max(sa,1e-9f)); float b=sa*r/f; if(ca>0&&b<2.5975f||p.eps>0.5f){ vec3 v=up*ca+tg*(sa/f); c=trace(p,up*r,v,u01(h),pxa,tA,tB); } }
-      else { float r=length(pos); vec3 up=pos*(1/r); float f=sqrt(1-1/r); float ca=dot(d,up); vec3 tg=d-up*ca; vec3 v=up*ca+tg*(1/f); c=trace(p,pos,v,u01(h),pxa,tA,tB); }
+        uniform vec3 up=normalize(UV3(p.cam.pos)); uniform float r=1+p.eps, f=sqrt(p.eps/r); float ca=dot(d,up); vec3 tg=d-up*ca; float sa=length(tg); tg=tg*(1/max(sa,1e-9f)); float b=sa*r/f; if(ca>0&&b<2.5975f||p.eps>0.5f){ vec3 v=up*ca+tg*(sa/f); c=trace(p,up*r,v,ju,pxa,tA,tB); } }
+      else { float r=length(pos); vec3 up=pos*(1/r); float f=sqrt(1-1/r); float ca=dot(d,up); vec3 tg=d-up*ca; vec3 v=up*ca+tg*(1/f); c=trace(p,pos,v,ju,pxa,tA,tB); }
       float l=max(c.x,max(c.y,c.z)); c=c*(1/(1+l*0.03f)); acc=acc+c; o1+=exp(-tA); o2+=exp(-tB); }
-    acc=acc*(1.0f/p.spp); int i=y*p.W+x; if(p.occ!=NULL){ p.occ[i]=o1*(1.0f/p.spp); p.occ[N+i]=o2*(1.0f/p.spp); } out[i]+=acc.x; out[N+i]+=acc.y; out[2*N+i]+=acc.z; } }
+    acc=acc*(1.0f/ns); int i=y*p.W+x; if(p.occ!=NULL){ p.occ[i]=o1*(1.0f/ns); p.occ[N+i]=o2*(1.0f/ns); } out[i]+=acc.x; out[N+i]+=acc.y; out[2*N+i]+=acc.z; } }

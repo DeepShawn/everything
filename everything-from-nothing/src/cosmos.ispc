@@ -37,8 +37,16 @@ export void k_burst(uniform uint i0,uniform int n,const uniform BurstP &p,const 
     emit(o,v,V3(x,y,z),c*p.weight,hashu(h+(uint)v.frame*0x7F4A7C15U)); } }
 
 // ---------------------------------------------------------------- N-body dark-matter sheet (8 samples per Lagrangian cell)
-struct WebP { const int16 *X0,*Y0,*Z0,*X1,*Y1,*Z1; const uint8 *L0,*L1; float f; int n; float cam[3]; float vel[3]; float scale; float weight; int sub; float hot; float gam; float fogd; float shutter; float near; float tint; float gain; };
+struct WebP { const int16 *X0,*Y0,*Z0,*X1,*Y1,*Z1; const uint8 *L0,*L1; float f; int n; float cam[3]; float vel[3]; float scale; float weight; int sub; float hot; float gam; float fogd; float shutter; float near; float tint; float gain; float h0; int lx[6],ly[6],lw[6],lh[6]; };
 #define SGN(X) ((X)-floor((X)+0.5f))
+// a particle stands for a cloud as large as the gap to its neighbours: wide in the voids, tight in the halos. It is dropped on the level
+// of an image pyramid whose cells have that size; adding the levels up again (act2.cpp) gives smooth B-spline kernels for free
+static inline void emitL(uniform Splats &o,const uniform View &v,const uniform WebP &p,vec3 q,vec3 c,uint h,float hs){
+  vec3 d=q-UV3(v.cam.pos); float z=dot(d,UV3(v.cam.f)); if(z<0.004f) return; float iz=1.0f/z; uniform float fp=v.cam.focal*0.5f*v.H; float X=dot(d,UV3(v.cam.r))*iz*fp+0.5f*v.W; float Y=0.5f*v.H-dot(d,UV3(v.cam.u))*iz*fp; uint h2=hashu(h);
+  int L=clamp((int)floor(log(max(hs*iz*fp*1.54f,0.01f))*1.442695f+u01(hashu(h2+11))),0,5); float k=1.0f/(float)(1<<L); if(L==0){ X+=(u01(h)+u01(h<<12)-1.0f)*v.soft; Y+=(u01(h2)+u01(h2<<12)-1.0f)*v.soft; } X*=k; Y*=k;
+  int b=L==0?0:2; int lw=p.lw[L],lh=p.lh[L],lx=p.lx[L],ly=p.ly[L]; int ix=(int)floor(X),iy=(int)floor(Y); if(ix<-b||iy<-b||ix>=lw+b||iy>=lh+b) return;
+  uniform int n=o.n; int id2=(ly+b+iy)*v.W+lx+b+ix; uniform int m=packed_store_active(&o.idx[n],id2);
+  packed_store_active((uniform int * uniform)&o.r[n],intbits(c.x)); packed_store_active((uniform int * uniform)&o.g[n],intbits(c.y)); packed_store_active((uniform int * uniform)&o.b[n],intbits(c.z)); o.n=n+m; }
 export void k_web(uniform int row,const uniform WebP &p,const uniform View &v,uniform Splats &o){
   uniform int n=p.n; uniform int j=row%n,k=row/n; uniform float bx[4][272],by[4][272],bz[4][272]; uniform float ld[272];
   for(uniform int c=0;c<4;c++){ uniform int jj=(j+(c&1))%n,kk=(k+(c>>1))%n; uniform int64 b=((uniform int64)kk*n+jj)*n; uniform float qy=j+(c&1),qz=k+(c>>1); uniform float inv=1.0f/(4*32767.0f), iN=1.0f/n;
@@ -54,10 +62,10 @@ export void k_web(uniform int row,const uniform WebP &p,const uniform View &v,un
       float r2=x*x+y*y+z*z; float fade=1-smooth(0.30f,0.49f,sqrt(r2)); if(fade<=0) continue;
       float l=mix(ld[i],ld[i+1],a)*(1.0f/16.0f)-4.0f; float q=sat((l+2.0f)*(1.0f/11.0f)); // log2 density
       float r=sqrt(r2); float w=fade*exp(-r*p.fogd)*p.weight*smooth(0.0f,p.near,r2)/max(r2,0.0004f)*(1.0f/(1.0f+18.0f*q*q*q*q));
-      emit(o,v,V3(x,y,z)*p.scale,V3(w,w*q,w*r),hashu(h+(uint)v.frame*0x7F4A7C15U)); } } }
+      emitL(o,v,p,V3(x,y,z)*p.scale,V3(w,w*q,w*r),hashu(h+(uint)v.frame*0x7F4A7C15U),p.h0*exp(-0.231049f*l)); } } }
 // projected density -> brightness (log), mean local density -> hue
-export void web_tone(uniform float f[],uniform int N,uniform int i0,uniform int i1,uniform float k,uniform float gain,uniform float gam,uniform float hot,uniform float o[]){
-  foreach(i=i0...i1){ float M=f[i]; float Q=f[N+i]/max(M,1e-12f); float B=log(1+M*k)*(1.0f/9.0f); B=pow(max(B,0.0f),gam);
+export void web_tone(uniform float f[],uniform int NI,uniform int N,uniform int i0,uniform int i1,uniform float k,uniform float gain,uniform float gam,uniform float hot,uniform float o[]){
+  foreach(i=i0...i1){ float M=f[i]; float Q=f[NI+i]/max(M,1e-12f); float B=log(1+M*k)*(1.0f/9.0f); B=pow(max(B,0.0f),gam);
     float q=Q+0.10f*(B-0.5f); vec3 c=mix(V3(0.055f,0.075f,0.40f),V3(0.22f,0.16f,1.05f),smooth(0.12f,0.30f,q)); c=mix(c,V3(0.95f,0.20f,0.78f),smooth(0.27f,0.44f,q)); c=mix(c,V3(1.15f,0.50f,0.16f),smooth(0.40f,0.60f,q)); c=mix(c,V3(1.25f,1.05f,0.80f),smooth(0.58f,0.85f,q));
     vec3 h=mix(V3(1.3f,0.36f,0.08f),V3(1.4f,1.15f,0.75f),smooth(0.30f,0.95f,B)); c=mix(c,h,hot); c=c*(gain*B*(1+1.8f*B*B));
     o[i]+=c.x; o[N+i]+=c.y; o[2*N+i]+=c.z; } }

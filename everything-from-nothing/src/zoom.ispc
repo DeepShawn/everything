@@ -61,3 +61,16 @@ export void zoom_tile(const uniform ZoomP &p,uniform int x0,uniform int y0,unifo
       if(p.tree>0){ float rr=exp(lr+h); float cs,sn; sincos(th+rot,&sn,&cs); c=raytree(p,V2(p.cx+rr*cs,p.cy+rr*sn),exp(h)*ih,rot,c); }
       acc=acc+c; }
     acc=acc*(p.expo/ns); int i=y*p.W+x; out[i]+=acc.x; out[N+i]+=acc.y; out[2*N+i]+=acc.z; } }
+// At full speed one pixel sweeps over hundreds of others and a few dozen samples leave a fine mesh. A short smear along the path
+// (a spiral when the picture is twisted) is the same exposure with soft ends, and the mesh is gone. w: half length, in ln r.
+export void zoom_smear(const uniform float s[],uniform int W,uniform int H,uniform int y,uniform float w,uniform float tw,uniform float d[]){
+  uniform int N=W*H; uniform float cx=0.5f*W-0.5f,cy=0.5f*H-0.5f; uniform float dy=y-cy;
+  foreach(x=0...W){ float dx=x-cx; float r=sqrt(dx*dx+dy*dy); int n=clamp((int)(r*w*2.0f),1,96); float sr=0; float sg=0; float sb=0; float sw=0;
+    for(int k=0;k<n;k++){ float q=(k+0.5f)/n*2-1; float g=1-abs(q)*0.85f; float e=1+q*w; float a=tw*q*w; float X=clamp(cx+(dx-dy*a)*e,0.0f,W-1.001f); float Y=clamp(cy+(dy+dx*a)*e,0.0f,H-1.001f); int ix=(int)X,iy=(int)Y; float fx=X-ix,fy=Y-iy; int o=iy*W+ix; float w00=(1-fx)*(1-fy)*g,w10=fx*(1-fy)*g,w01=(1-fx)*fy*g,w11=fx*fy*g;
+      #pragma ignore warning(perf)
+      sr+=s[o]*w00+s[o+1]*w10+s[o+W]*w01+s[o+W+1]*w11;
+      #pragma ignore warning(perf)
+      sg+=s[N+o]*w00+s[N+o+1]*w10+s[N+o+W]*w01+s[N+o+W+1]*w11;
+      #pragma ignore warning(perf)
+      sb+=s[2*N+o]*w00+s[2*N+o+1]*w10+s[2*N+o+W]*w01+s[2*N+o+W+1]*w11; sw+=g; }
+    sw=1/sw; int i=y*W+x; d[i]=sr*sw; d[N+i]=sg*sw; d[2*N+i]=sb*sw; } }
