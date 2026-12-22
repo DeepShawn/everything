@@ -161,6 +161,28 @@ for t in (81.75,85.75,89.75): [S(t+e*.0625,0.4+0.12*e) for e in range(4)]
 for b in (82,86,90): X(b,0.8,CR if b!=86 else CR2,.25)
 for e in range(14): fx(88.6+e*.5,whoosh(0.62,0.26,500,4300,240,1.1,sd(),(-1)**e*.95,-(-1)**e*.95),0.24+0.02*e)
 roll(94.0,95.97,0.35,1.15,div0=16,div1=64); [K(94+e*.25,0.8) for e in range(4)]; [K(95+e*.125,0.7) for e in range(7)]; fx(92.0,riser(3.98,150,13000,1.3,2.6,sd(),True,38,74),0.62); fx(93.0,shepard(2.97,0.9,700,1.4,9,8,sd(),0.6,1.0)*np.linspace(0,1,int(2.97*SR)).astype(np.float32)**1.5,0.42)
+# ----- the city is a picture on a pane of glass: it cracks on three beats and bursts on the bar (its own seeds, so that nothing else in the score moves)
+def gcrack(t,size,seed,g):
+    r=np.random.default_rng(seed); n=int(12+34*size); dt=np.sort(r.random(n)**1.5)*(.05+.20*size); dt[0]=0; ev=[]
+    for k in range(n):
+        a=1.0 if k==0 else .60*np.exp(-dt[k]/(.05+.09*size))*(.3+.7*r.random())
+        for _ in range(9 if k==0 else 4): ev.append((dt[k],np.exp(r.uniform(np.log(1200),np.log(11500))),r.uniform(.004,.028)*(2.4 if k==0 else 1),a*r.uniform(.35,1),np.clip(r.normal(0,.2+3.0*dt[k]),-1,1)))
+    y=modal(int(1.0*SR),*[A(c) for c in zip(*ev)])*.30; m=int(.25*SR); q=T(m); y[:,:m]+=svf(noise(m,seed+1),np.full(m,4200.),.6,2)*np.exp(-q/.007)*.9; y[:,:m]+=np.sin(TAU*np.cumsum(70+190*np.exp(-q/.018))/SR)*np.exp(-q/.050)*.55*size; fx(t,np.tanh(y*1.2).astype(np.float32),g)
+gcrack(95.0,.35,9101,.85); gcrack(95.5,.62,9103,1.0); gcrack(95.75,1.0,9105,1.15)
+_r=np.random.default_rng(9107)
+for k in range(46): _tt=95.02+.92*_r.random()**.55; mixin('fx',_tt,modal(int(.12*SR),A([0.,0.]),A([_r.uniform(2200,9500),_r.uniform(4200,13000)]),A([.006,.004]),A([1.,.7]),A([0.,0.])),.05+.16*_r.random()*(_tt-95),_r.random()*1.6-.8)      # it keeps creaking
+_ev=[]
+for k in range(1100):                                            # the burst, and then a rain of splinters in the nave
+    b=k<420; dt=.055*_r.random()**1.6 if b else .03+_r.exponential(.62); 
+    if dt>4.2: continue
+    f0=np.exp(_r.uniform(np.log(1100 if b else 1900),np.log(6500 if b else 8200))); d=_r.uniform(.018,.075) if b else _r.uniform(.03,.24)*(3000/f0)**.35; a=(.55 if b else 1.0*np.exp(-dt/1.15))*_r.random()**(1 if b else 2.2); p_=_r.uniform(-1,1)
+    for q_,g_ in ((1,1),(_r.uniform(2.1,2.55),.6),(_r.uniform(3.9,4.6),.35)):
+        if f0*q_<17500: _ev.append((dt,f0*q_,d/q_**.6,a*g_,p_))
+_y=modal(int(5.6*SR),*[A(c) for c in zip(*_ev)])*.16; _m=int(1.1*SR); _q=T(_m); _y[:,:_m]+=svf(noise(_m,9108),fc((0,7200),(.12,3800),(1.1,1500),n=_m),.55,1)*np.exp(-_q/.12)*1.5+svf(noise(_m,9109),np.full(_m,620.),.8,1)*np.exp(-_q/.055)*1.6
+fx(96.0,np.tanh(_y*1.1).astype(np.float32),1.05); fx(96.02,whoosh(1.15,.24,420,5600,260,.9,9110,-.85,.85),.50); fx(96.10,whoosh(1.30,.36,360,4300,220,.9,9111,.85,-.85),.42)
+_sd=SEED[0]; SEED[0]=9200                                         # some of the splinters ring in the key of the organ
+for k in range(70): _tt=96.04+min(3.6,_r.exponential(.85)); glass(_tt,int(_r.choice([86,89,91,93,96,98,101,103,105])),(.08+.30*_r.random()**2)*np.exp(-(_tt-96)*.35),_r.random()*1.9-.95,'arp',.35+1.0*_r.random())
+SEED[0]=_sd
 # ===== X. the cathedral (96-114): organ, choir, and the pixel flying ahead as a bell
 fx(96.0,boom(6,92,26,2.0,sd(),0.5),0.95); X(96,1.0,CR2,-.3); X(96,.8,CR,.3); K(96,1.1); TKO(96,1.1,TK3)
 PX=[(38,50,57,62,65,69),(34,46,57,62,65,70),(41,53,57,60,65,72),(39,51,58,62,67,70),(36,48,55,62,63,67),(32,44,56,60,63,67),(31,43,55,58,62,67),(33,45,52,57,62,64),(38,50,57,62,69)]; RES={7:(33,45,52,57,61,64)}
@@ -182,7 +204,7 @@ for e in range(4): ping(112+e*.5,0.75+0.1*e,(74,81,86,93)[e]); glass(112+e*.5,(7
 fx(112.4,riser(1.58,300,12000,1.3,2.5,sd(),True,50,74),0.55); rcrash(114,1.2,0.4)
 # ===== XI. forty-two orders of magnitude (114-128.7): everything falls, for ever
 zc=np.loadtxt(os.path.join(HERE,'zoom.csv'),delimiter=','); zt=zc[:,0]; zv=np.abs(np.gradient(zc[:,1],zt)); zv=np.convolve(zv,np.ones(5)/5,'same')     # speed of the dive, decades per second
-_n=int(14.0*SR); _x=np.interp(114+T(_n),zt,zv); _x=np.clip(_x/9.0,0,1.2); _w=svf(noise(_n,sd()),(180+5200*_x**1.4),1.0,1); fx(114,(_w*(0.12+1.5*_x**1.5)).astype(np.float32),0.42,0,'amb')
+_n=int(14.0*SR); _x=np.interp(114+T(_n),zt,zv); _x=np.clip(_x/7.5,0,1.2); _w=svf(noise(_n,sd()),(180+5200*_x**1.4),1.0,1); fx(114,(_w*(0.12+1.5*_x**1.5)).astype(np.float32),0.42,0,'amb')
 _s=shepard(13.6,-0.42,520,1.45,9,7,sd(),0.8,1.4); _n=_s.shape[1]; fx(114,(_s*(0.55+0.45*np.interp(114+T(_n),zt,np.clip(zv/6,0,1)))*np.minimum(1,T(_n)/0.4)*np.minimum(1,(_n-np.arange(_n))/(0.4*SR))).astype(np.float32),0.62)
 fx(114,boom(3,140,34,0.9,sd(),0.4),0.80); X(114,1.0,CR2); R=[38,38,39,39,40,40,41,42,43,44,45]; HB=[114]+HOLD+[127.3]; RT_=[38,39,40,41,42,43,44,45]
 for i in range(len(HB)-1):

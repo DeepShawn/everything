@@ -193,6 +193,16 @@ def shepard(dur,rate,f_c=420.0,width=1.35,noct=9,det=6,seed=11,saw=0.0,accel=0.0
     return (o*0.20).astype(np.float32)
 def reverse(x): return x[:,::-1].copy()
 
+@njit(nogil=True,cache=True,fastmath=True)
+def modal(n,t0,f,dec,amp,pan):
+    """thousands of small struck resonances, each a decaying sine: what breaking glass is made of"""
+    out=np.zeros((2,n),np.float32)
+    for k in range(len(t0)):
+        i0=int(t0[k]*SR); w=2*np.pi*f[k]/SR; r=np.exp(-1.0/(dec[k]*SR)); m=min(n-i0,int(dec[k]*SR*7)); c=2*r*np.cos(w); r2=r*r; gl=np.cos((pan[k]+1)*np.pi/4)*1.414; gr=np.sin((pan[k]+1)*np.pi/4)*1.414
+        x=amp[k]*np.sin(w); y1=0.0; y2=0.0
+        for i in range(m): y=x+c*y1-r2*y2; x=0.0; y2=y1; y1=y; out[0,i0+i]+=y*gl; out[1,i0+i]+=y*gr
+    return out
+
 # ------------------------------------------------------------------ rooms and mastering
 def room(t60,pre=0.02,bright=0.5,seed=20,early=True,dur=None):
     """synthetic impulse response: diffuse noise whose decay time depends on frequency, plus sparse early reflections."""
