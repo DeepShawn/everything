@@ -1,5 +1,7 @@
 #!/bin/bash
-# thumbs.sh [F1=9360] -- shrink the finished chunks into the little screens of the finale: every 4th frame, 216x216, rgb24 -> build/thumbs.bin
-F1=${1:-9360}; T=$(mktemp -d build/th.XXXX); one(){ o=$2/$(basename $1 .mkv).raw; ffmpeg -v error -y -threads 1 -i $1 -vf "select='not(mod(n,4))',scale=384:216:flags=area:in_color_matrix=bt709:in_range=tv:out_range=pc,crop=216:216" -vsync 0 -pix_fmt rgb24 -f rawvideo $o; }; export -f one
-for f in $(ls build/seg/*.mkv | grep -v tmp); do n=$(basename $f .mkv); [ $((10#$n)) -lt $F1 ] && echo $f; done | xargs -P 4 -I{} bash -c "one {} $T"
-cat $(ls $T/*.raw | sort) > $T/all; s=$(stat -c %s $T/all); n=$((s/139968)); [ $((n*4)) -ge $((F1-3)) ] && mv $T/all build/thumbs.bin && echo "thumbs.bin: $n screens" || echo "only $n screens, expected $((F1/4)): keeping the old file"; rm -rf $T
+# thumbs.sh [F1=9360] -- shrink the film into the little screens it shows inside itself: every 4th frame, 216x216, rgb24 -> build/thumbs.bin
+# thumbs.sh low F0 F1 -- small quick renders of chunks that cannot exist yet (the city: its towers play these very screens), used in place of the finished ones
+if [ "$1" = low ]; then mkdir -p build/low; for ((f=$2; f<$3; f+=120)); do o=$(printf build/low/%05d.raw $f); [ -f $o ] && continue; build/film $f $((f+120)) 4 -w 960 -h 540 -q 0.5 -yuv 2>/dev/null | ffmpeg -y -v error -f rawvideo -pix_fmt yuv420p10le -s 960x540 -r 15 -i - -vf "crop=ih:ih,scale=216:216:flags=area:in_color_matrix=bt709:in_range=tv:out_range=pc,format=rgb24" -f rawvideo $o.tmp && [ $(stat -c %s $o.tmp) = $((30*139968)) ] && mv $o.tmp $o && echo "$(date +%T) low $f"; done; exit; fi
+F1=${1:-9360}; T=$(mktemp -d build/th.XXXX); one(){ o=$2/$1.raw; if [ -f build/low/$1.raw ]; then cp build/low/$1.raw $o; else ffmpeg -v error -y -threads 1 -i build/seg/$1.mkv -vf "select='not(mod(n,4))',scale=384:216:flags=area:in_color_matrix=bt709:in_range=tv:out_range=pc,crop=216:216" -vsync 0 -pix_fmt rgb24 -f rawvideo $o; fi; }; export -f one
+for ((f=0; f<F1; f+=120)); do printf '%05d\n' $f; done | xargs -P 4 -I{} bash -c "one {} $T"
+cat $(ls $T/*.raw | sort) > $T/all; s=$(stat -c %s $T/all); n=$((s/139968)); [ $((n*4)) -ge $((F1-3)) ] && mv $T/all build/thumbs.new && mv build/thumbs.new build/thumbs.bin && echo "thumbs.bin: $n screens" || echo "only $n screens, expected $((F1/4)): keeping the old file"; rm -rf $T
