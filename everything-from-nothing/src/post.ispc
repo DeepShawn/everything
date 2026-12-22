@@ -33,9 +33,9 @@ export void up2_row(const uniform float s[],uniform int sw,uniform int sh,unifor
     d[y*dw+x]=kd*d[y*dw+x]+ks*v; }
 }
 // horizontal double-sided exponential blur (anamorphic streak). 16+ rows at once would be nicer; scalar is fine at 1/4 res
-export void streak_row(uniform float d[],uniform int w,uniform float decay,uniform float thr,uniform float k){
+export void streak_row(uniform float d[],uniform int w,uniform float decay,uniform float thr,uniform float k,uniform float cap){ // cap: a blinding disc must not turn into a solid bar
   uniform float a=0; 
-  for(uniform int x=0;x<w;x++) d[x]=max(d[x]-thr,0.0f);
+  for(uniform int x=0;x<w;x++) d[x]=min(max(d[x]-thr,0.0f),cap);
   uniform float * uniform tmp=uniform new uniform float[w];
   for(uniform int x=0;x<w;x++){ a=a*decay+d[x]; tmp[x]=a; }
   a=0; for(uniform int x=w-1;x>=0;x--){ a=a*decay+d[x]; tmp[x]+=a-d[x]; }

@@ -1,6 +1,6 @@
 // hole.ispc -- a Schwarzschild black hole. Every pixel integrates null geodesics (r_s = 1) through a volumetric disc.
 #include "common.isph"
-struct HoleP { Cam cam; float t; int W,H,frame,spp; float eps; /* r_cam-1 when hovering at the horizon */ int hover; float disc; float doppler; float rout; float gain; float skygain; float turb; float stars; float shutter; float vel[3]; const float *sky; int sw,sh; float skyrot; float dens; float heat; float expo; float plan[4]; float sun; float fine; float pad; float wave[3],wavea[3]; float jet,jetfront,jett,jetw; float *occ; };
+struct HoleP { Cam cam; float t; int W,H,frame,spp; float eps; /* r_cam-1 when hovering at the horizon */ int hover; float disc; float doppler; float rout; float gain; float skygain; float turb; float stars; float shutter; float vel[3]; const float *sky; int sw,sh; float skyrot; float dens; float heat; float expo; float plan[4]; float sun; float fine; float pad; float wave[3],wavea[3]; float jet,jetfront,jett,jetw; float *occ; float jettail,jethead; };
 // noise periodic in y
 static inline float npy(vec3 p,uniform int per,uniform int salt){
   float fx=floor(p.x),fy=floor(p.y),fz=floor(p.z); int ix=(int)fx,iy=(int)fy,iz=(int)fz+salt*131; float x=p.x-fx,y=p.y-fy,z=p.z-fz; iy=iy%per; iy=iy<0?iy+per:iy; int iy1=iy+1==per?0:iy+1;
@@ -25,7 +25,7 @@ static inline vec3 skyc(const uniform HoleP &p,vec3 d,float px){ // baked galaxy
     if(r2<9){ float b2=pow(u,L==0?34.0f:16.0f)*(L==0?60.0f:7.0f); c=c+blackbody(3200.0f+13000.0f*u01(hashu(h+5))*u01(hashu(h+6)))*(p.stars*b2*exp(-r2)*min(1.0f,sqr(0.012f/rad*1.2f)+0.15f)); } }
   return c; }
 static inline vec3 trace(const uniform HoleP &p,vec3 x,vec3 v,float jit,float pxa,varying float &tau1,varying float &tau2){ // x: position, v: coordinate velocity with E=1
-  vec3 hv=cross(x,v); float h2=dot(hv,hv), Lz=hv.y; vec3 col=V3(0); float T=1; vec3 a=x*(-1.5f*h2/(sqr(dot(x,x))*length(x))); bool esc=false; int nc=0; tau1=0; tau2=0; uniform float rin=2.9f; uniform float tm=p.t; float seg=jit;
+  vec3 hv=cross(x,v); float h2=dot(hv,hv), Lz=hv.y; vec3 col=V3(0); float T=1; float Tj=1; vec3 a=x*(-1.5f*h2/(sqr(dot(x,x))*length(x))); bool esc=false; int nc=0; tau1=0; tau2=0; uniform float rin=2.9f; uniform float tm=p.t; float seg=jit;
   uniform float P=9.0f; uniform float f1=fract(tm/P), f2=fract(tm/P+0.5f); uniform float w1=1-abs(2*f1-1), w2=1-w1; uniform float t1=(f1-0.5f)*P,t2=(f2-0.5f)*P; uniform int s1=(int)floor(tm/P)*2, s2=(int)floor(tm/P+0.5f)*2+1; uniform float wn=1/sqrt(w1*w1+w2*w2);
   for(uniform int i=0;i<420;i++){ float r2=dot(x,x); float r=sqrt(r2); if(r<1.003f&&dot(x,v)<0) break; if(r>30.0f&&dot(x,v)>0){ esc=true; break; }
     float dt=0.075f*r*(1-0.45f*smooth(4.0f,1.4f,r)); bool ins=false; float hh=0;
@@ -37,12 +37,21 @@ static inline vec3 trace(const uniform HoleP &p,vec3 x,vec3 v,float jit,float px
           float den=exp(-y*y*0.9f)*env*gap*max(0.0f,0.40f+2.9f*n); den=den*den*1.45f+den*0.12f; 
           if(den>0.002f){ float g=sqrt(max(1-1.5f/R,0.02f))/max(1+Om*Lz,0.15f); // exact redshift+Doppler for circular orbits
             float Tm=p.heat*pow(rin/R,0.72f)*(0.80f+0.45f*sat(0.5f+n)); float gd=mix(1.0f,g,p.doppler); vec3 em=blackbody(Tm*gd); float I=p.gain*pow(rin/R,2.1f)*pow(gd,3.2f)*(0.25f+1.6f*sqr(sat(0.42f+1.5f*n))); for(uniform int wv=0;wv<3;wv++) if(p.wavea[wv]>0){ float dw=R-p.wave[wv]; float ws=dw>0?exp(-sqr(dw*5.0f)):(0.35f*exp(-sqr(dw*0.62f))+0.65f*exp(-sqr(dw*2.6f))); I*=1+p.wavea[wv]*ws; em=mix(em,V3(0.62f,0.88f,1.50f),sat(ws*p.wavea[wv]*0.12f)*smooth(8.0f,3.5f,R)); }
-            float k=den*p.dens*dt/hh*0.30f; float A=exp(-k); int ci=q.y*v.y<0?nc+1:nc; if(ci<=1) tau1+=k; else if(ci==2) tau2+=k; col=col+em*(I*T*(1-A)); T*=A; if(T<0.01f) break; } } }
-    if(p.jet>0){ float ay=abs(x.y); float R=sqrt(x.x*x.x+x.z*x.z); float w=p.jetw*pow(max(ay,0.6f),0.74f); if(ay<p.jetfront+2&&ay>0.5f){ if(R<2.6f*w) dt=min(dt,0.34f*w); else { float vp=(x.x*v.x+x.z*v.z)/R; if(vp<0) dt=min(dt,max((R-2.4f*w)/max(-vp,0.05f),0.34f*w)); } }
-      if(R<2.9f*w&&ay<p.jetfront){ vec3 q=x+v*(dt*jit); ay=abs(q.y); w=p.jetw*pow(max(ay,0.6f),0.74f); float a=q.x/w; float b=q.z/w; float la=log(max(ay,0.5f)); float sg=q.y>0?1.0f:-1.0f; 
-        vec3 wq=V3(a*1.1f,la*5.0f-p.jett*5.0f,b*1.1f+sg*9.0f); a+=0.34f*pnoise(wq); b+=0.34f*pnoise(wq+V3(7.0f,3.0f,1.0f)); float r2j=a*a+b*b; float I=0.07f*exp(-r2j*1.1f)+1.10f*exp(-r2j*26.0f);
-        for(uniform int st=0;st<5;st++){ uniform float ra=st<3?0.52f:0.95f; uniform float kr=st<3?4.6f:-2.9f; float th=sg*(kr*la-p.jett*(st<3?6.0f:-4.0f))+st*(st<3?2.0943951f:3.1415927f); float cs; float sn; sincos(th,&sn,&cs); float d2=sqr(a-ra*cs)+sqr(b-ra*sn); I+=(st<3?0.95f:0.50f)*exp(-d2*(st<3?70.0f:95.0f)); } 
-        float kn=0.40f+1.5f*pow(max(0.5f+0.5f*cos(6.0f*la-p.jett*12.0f+(q.y>0?0.0f:1.4f)),0.0f),6.0f)+0.8f*pnoise(V3(a*2.5f,la*13.0f-p.jett*12.0f,b*2.5f)); float ct=-sg*v.y/length(v); float bm=1/sqr(1-0.6f*ct); float e=I*max(kn,0.04f)*bm*(q.y>0?1.0f:0.5f)*smooth(p.jetfront,p.jetfront*0.8f,ay)*smooth(0.95f,1.5f,ay)*exp(-ay*0.05f); float hot=exp(-r2j*7.0f); vec3 jc=mix(V3(0.17f,0.36f,1.45f),V3(0.80f,0.95f,1.30f),hot); col=col+jc*(e*p.jet*T*dt/w); } }
+            float k=den*p.dens*dt/hh*0.30f; float A=exp(-k); int ci=q.y*v.y<0?nc+1:nc; if(ci<=1) tau1+=k; else if(ci==2) tau2+=k; col=col+em*(I*T*(1-A)); T*=A; Tj*=exp(-2.6f*k); if(T<0.01f) break; } } }
+    // The jet follows the field lines psi = r^k (1-|cos th|), k = 3/4, that thread the horizon: rho = sqrt(2 psi) names a line, and a line rises as R = rho z^(5/8).
+    // Light comes from ridges of a noise field that is carried along those lines and wound up by the rotation of the hole; low down they are spread out like a funnel,
+    // higher up they are squeezed into one beam.
+    if(p.jet>0){ float ay=abs(x.y); float R=sqrt(x.x*x.x+x.z*x.z); if(ay<p.jetfront+3&&ay>0.10f&&R<1.1f+0.95f*ay){ float wz=pow(max(ay,0.45f),0.625f); float rc=p.jetw*wz;
+        if(R<4.0f*rc) dt=min(dt,0.42f*rc); else { float vp=(x.x*v.x+x.z*v.z)/R; if(vp<0) dt=min(dt,max((R-3.6f*rc)/max(-vp,0.05f),0.42f*rc)); if(R<1.25f*wz) dt=min(dt,0.085f*wz); }
+        vec3 q=x+v*(dt*jit); ay=abs(q.y); R=sqrt(q.x*q.x+q.z*q.z); float rq=sqrt(R*R+ay*ay); wz=pow(max(ay,0.45f),0.625f); rc=p.jetw*wz; float rho=sqrt(max(2*pow(rq,0.75f)*(1-ay/rq),0.0f)); 
+        if(rho<1.45f){ float sg=q.y>0?1.0f:-1.0f; float lz=log(ay+0.35f); float gr=max(1-1/rq,0.0f); float ct=-sg*v.y/length(v); float bm=1/sqr(1-0.45f*ct);
+          float amp=p.jet*bm*smooth(p.jetfront,p.jetfront*0.70f-0.4f,ay)*smooth(p.jettail*0.66f-0.3f,p.jettail+0.02f,ay)*exp(-ay*0.028f)/(1+0.040f*ay); float hd=exp(-sqr((ay-p.jetfront*0.80f)/(0.5f+0.09f*p.jetfront)))*p.jethead;
+          float tw=sg*(2.9f*lz-1.9f*p.jett); float cs; float sn; sincos(tw,&sn,&cs); float iw=rho/max(R,1e-4f); float fx=(q.x*cs+q.z*sn)*iw; float fz=(q.z*cs-q.x*sn)*iw; float zz=1.35f*lz-1.5f*p.jett+(q.y>0?0.0f:7.0f);
+          float n0=pnoise(V3(fx*2.6f,fz*2.6f,zz*0.8f)); fx+=0.10f*n0; fz+=0.10f*pnoise(V3(fx*2.6f+9.0f,fz*2.6f,zz*0.8f)); float n1=pnoise(V3(fx*5.2f+3.0f,fz*5.2f,zz)); float n2=pnoise(V3(fx*11.0f,fz*11.0f+5.0f,zz*1.6f)); float f1=pow(1-abs(n1),14.0f); float f2=pow(1-abs(n2),12.0f);
+          float col1=smooth(0.6f,4.2f,ay); float env=exp(-rho*rho*mix(2.0f,9.5f,col1)); float kn=0.55f+0.9f*sat(0.5f+1.1f*pnoise(V3(pow(ay,0.75f)*0.55f-p.jett*2.4f+(q.y>0?0.0f:3.7f),2.5f,7.5f)));
+          float fil=(0.85f*f1+0.55f*f2*(0.4f+f1))*env*gr*smooth(0.15f,0.9f,ay); vec3 fc=mix(V3(0.24f,0.50f,1.42f),V3(0.50f,0.34f,1.30f),sat(0.5f+0.9f*n0));
+          float d2=sqr(rho/p.jetw); float sp=(exp(-d2*1.15f)+0.17f*exp(-d2*0.22f))*gr*sqr(smooth(0.8f,4.6f,ay))*max(0.42f+0.85f*f1+0.55f*f2+0.45f*n1,0.05f);
+          vec3 e=fc*(fil*(0.85f+0.9f*hd)*kn+0.020f*env*gr*col1)+V3(0.80f,0.93f,1.28f)*(4.6f*sp*(kn*kn*1.15f+0.12f+2.4f*hd)); col=col+e*(amp*T*Tj*dt/wz); } } }
     if(p.plan[3]>0){ vec3 q=x-UV3(p.plan); float b=dot(q,v)/dot(v,v); float tt=clamp(-b,0.0f,dt); vec3 c=q+v*tt; if(dot(c,c)<sqr(p.plan[3])){ vec3 n=normalize(c); float li=0.02f+0.9f*max(dot(n,normalize(V3(0)-UV3(p.plan))),0.0f); vec3 alb=mix(V3(0.05f,0.12f,0.30f),V3(0.35f,0.33f,0.28f),smooth(-0.05f,0.25f,fbm(n*3.0f,4))); alb=mix(alb,V3(0.9f),smooth(0.05f,0.35f,fbm(n*5.0f+V3(3.0f),5))); float rim=pow(1-abs(dot(n,normalize(v))),3.0f); col=col+(alb*(li*2.4f)+V3(0.25f,0.5f,1.0f)*(rim*1.4f*(0.1f+li)))*V3(1.0f,0.78f,0.55f)*T; T=0; break; } }
     // velocity Verlet on the exact Schwarzschild null-geodesic orbit equation
     vec3 v2=v+a*(0.5f*dt); float y0=x.y; x=x+v2*dt; if(y0*x.y<0) nc++; float q2=dot(x,x); a=x*(-1.5f*h2*rsqrt(q2)/(q2*q2)); v=v2+a*(0.5f*dt); }

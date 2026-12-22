@@ -17,7 +17,7 @@
 #include "post_ispc.h"
 #include "particles_ispc.h"
 using std::vector; using std::string; using std::min; using std::max;
-typedef double D; extern int g_frame;
+typedef double D; extern int g_frame; extern D g_streakCap;
 static const D TAU_=6.283185307179586476925;
 struct V { D x,y,z; V(D a=0,D b=0,D c=0):x(a),y(b),z(c){} V operator+(V o)const{return V(x+o.x,y+o.y,z+o.z);} V operator-(V o)const{return V(x-o.x,y-o.y,z-o.z);} V operator*(D k)const{return V(x*k,y*k,z*k);} };
 static inline D dot(V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;} static inline V cross(V a,V b){return V(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);} static inline D len(V a){return sqrt(dot(a,a));} static inline V norm(V a){D l=len(a);return a*(1/(l>1e-300?l:1));}
@@ -48,20 +48,28 @@ struct Splatter { int W=0,H=0,nt=0; vector<float*> b; vector<ispc::Splats*> s;
   void begin(int w,int h){ if(w!=W||h!=H){ for(auto p:b)free(p); b.clear(); W=w;H=h;nt=omp_get_max_threads(); for(int i=0;i<nt;i++){ b.push_back((float*)aligned_alloc(64,((size_t)W*H*16+4095)/4096*4096)); s.push_back((ispc::Splats*)aligned_alloc(64,(sizeof(ispc::Splats)+63)/64*64)); } }
     #pragma omp parallel for schedule(static,1)
     for(int i=0;i<nt;i++) memset(b[i],0,(size_t)W*H*16); }
-  static inline void flush(ispc::Splats&o,float*buf){ int n=o.n; for(int k=0;k<n;k++){ float*q=buf+4*(size_t)o.idx[k]; __m128 v=_mm_setr_ps(o.r[k],o.g[k],o.b[k],0); _mm_store_ps(q,_mm_add_ps(_mm_load_ps(q),v)); } o.n=0; }
+  static inline void flush(ispc::Splats&o,float*buf){ int n=o.n; for(int k=0;k<n;k++){ float*q=buf+4*(size_t)o.idx[k]; __m128 v=_mm_setr_ps(o.r[k],o.g[k],o.b[k],1.0f); _mm_store_ps(q,_mm_add_ps(_mm_load_ps(q),v)); } o.n=0; }
   // kernel(i0,n,out)
   template<class K> void run(uint64_t N,K kern,int batch=4096){ uint64_t nb=(N+batch-1)/batch;
     #pragma omp parallel
     { int id=omp_get_thread_num(); ispc::Splats&o=*s[id]; float*buf=b[id]; o.n=0;
       #pragma omp for schedule(dynamic,64)
       for(int64_t j=0;j<(int64_t)nb;j++){ uint64_t a=j*(uint64_t)batch; int n=(int)min<uint64_t>(batch,N-a); kern((uint32_t)a,n,o); if(o.n>4096-0) flush(o,buf); else flush(o,buf); } } }
+  // where particles are few, average over the smallest neighbourhood that holds `need` of them (pull-push over a pyramid)
+  void end_smooth(Frame&f,float need){ struct L{int w,h;vector<float>d;}; static vector<L> lv; const int NL=5; if(lv.empty()||lv[0].w!=W||lv[0].h!=H){ lv.assign(NL,L()); int a=W,b_=H; for(int l=0;l<NL;l++){ lv[l].w=a;lv[l].h=b_;lv[l].d.assign((size_t)4*a*b_,0); a=(a+1)/2;b_=(b_+1)/2; } }
+    par(H,[&](int y){ float*o=&lv[0].d[(size_t)4*y*W]; memset(o,0,16*(size_t)W); for(int t=0;t<nt;t++){ const float*s_=b[t]+(size_t)4*y*W; for(int i=0;i<4*W;i++) o[i]+=s_[i]; } });
+    for(int l=1;l<NL;l++){ const L&s_=lv[l-1]; L&d=lv[l]; par(d.h,[&](int y){ static const float w[4]={0.125f,0.375f,0.375f,0.125f}; for(int x=0;x<d.w;x++){ __m128 a=_mm_setzero_ps(); for(int j=0;j<4;j++){ int yy=min(max(2*y-1+j,0),s_.h-1); for(int i=0;i<4;i++){ int xx=min(max(2*x-1+i,0),s_.w-1); a=_mm_add_ps(a,_mm_mul_ps(_mm_loadu_ps(&s_.d[4*((size_t)yy*s_.w+xx)]),_mm_set1_ps(w[i]*w[j]))); } } _mm_storeu_ps(&d.d[4*((size_t)y*d.w+x)],a); } }); }
+    { L&d=lv[NL-1]; const float cnt=(float)(2<<(2*(NL-1)))/need; for(size_t i=0;i<(size_t)d.w*d.h;i++){ float n=min(d.d[4*i+3]*cnt,1.0f),a=n*n*(3-2*n); for(int k=0;k<3;k++) d.d[4*i+k]*=a; } } /* a handful of strays in a thousand pixels is no stream: let them go */
+    for(int l=NL-2;l>=0;l--){ const L&s_=lv[l+1]; L&d=lv[l]; const float cnt=(float)(1<<(2*l))*(l?2.0f:1.0f)/need; par(d.h,[&](int y){ int y0=(y+4)/2-2,y1=y0+((y&1)?1:-1); y0=min(max(y0,0),s_.h-1);y1=min(max(y1,0),s_.h-1); for(int x=0;x<d.w;x++){ int x0=x/2,x1=x0+((x&1)?1:-1); x0=min(x0,s_.w-1);x1=min(max(x1,0),s_.w-1); auto at=[&](int X,int Y){ return _mm_loadu_ps(&s_.d[4*((size_t)Y*s_.w+X)]); };
+          __m128 u=_mm_add_ps(_mm_add_ps(_mm_mul_ps(at(x0,y0),_mm_set1_ps(0.5625f)),_mm_mul_ps(at(x1,y0),_mm_set1_ps(0.1875f))),_mm_add_ps(_mm_mul_ps(at(x0,y1),_mm_set1_ps(0.1875f)),_mm_mul_ps(at(x1,y1),_mm_set1_ps(0.0625f)))); float*o=&d.d[4*((size_t)y*d.w+x)]; __m128 e=_mm_loadu_ps(o); float n=min(o[3]*cnt,1.0f),a=n*n*(3-2*n); float keep=o[3]; _mm_storeu_ps(o,_mm_add_ps(_mm_mul_ps(e,_mm_set1_ps(a)),_mm_mul_ps(u,_mm_set1_ps(1-a)))); o[3]=keep; } }); }
+    size_t N=(size_t)W*H; par(H,[&](int y){ const float*s_=&lv[0].d[(size_t)4*y*W]; for(int x=0;x<W;x++){ size_t i=(size_t)y*W+x; f.c[i]+=s_[4*x];f.c[N+i]+=s_[4*x+1];f.c[2*N+i]+=s_[4*x+2]; } }); }
   void end(Frame&f,float k){ int N=W*H; int ch=64*1024; par((N+ch-1)/ch,[&](int i){ ispc::merge_splats(b.data(),nt,f.c.data(),N,i*ch,min(N,(i+1)*ch),k); }); } };
 // post -----------------------------------------------------------------
 struct Post { int W=0,H=0; struct L{int w,h;vector<float>d;}; vector<L> lv; vector<float> bl,st; int sw=0,sh=0; vector<float> R,G,B;
   void init(int w,int h){ if(w==W&&h==H)return; W=w;H=h; lv.clear(); int a=w,b=h; for(int i=0;i<8;i++){ a=(a+1)/2;b=(b+1)/2; lv.push_back({a,b,vector<float>(3*a*b)}); if(a<8||b<8)break; } bl.resize(3*w*h); sw=lv[1].w;sh=lv[1].h; st.resize(3*sw*sh); R.resize(w*h);G=R;B=R; }
   void run(Frame&f,const ispc::Grade&g,D streakThr=1.5,D streakLen=0.965,D bloomSpread=1.0){ mend(f); init(f.W,f.H); int nl=lv.size();
     for(int i=0;i<nl;i++){ const float*s=i?lv[i-1].d.data():f.c.data(); int sw_=i?lv[i-1].w:W,sh_=i?lv[i-1].h:H; auto&d=lv[i]; par(3*d.h,[&](int j){ int k=j/d.h,y=j%d.h; ispc::down2_row(s+(size_t)k*sw_*sh_,sw_,sh_,d.d.data()+(size_t)k*d.w*d.h,d.w,y); }); }
-    if(g.streak>0){ st=lv[1].d; D dec=pow(streakLen,480.0/sw); par(3*sh,[&](int j){ int k=j/sh,y=j%sh; float kk[3]={0.55f,0.8f,1.35f}; ispc::streak_row(st.data()+(size_t)k*sw*sh+(size_t)y*sw,sw,(float)(dec+(1-dec)*(k==2?0.35:0.0)),(float)streakThr,kk[k]); }); }
+    if(g.streak>0){ st=lv[1].d; D dec=pow(streakLen,480.0/sw); par(3*sh,[&](int j){ int k=j/sh,y=j%sh; float kk[3]={0.55f,0.8f,1.35f}; ispc::streak_row(st.data()+(size_t)k*sw*sh+(size_t)y*sw,sw,(float)(dec+(1-dec)*(k==2?0.35:0.0)),(float)streakThr,kk[k],(float)g_streakCap); }); }
     // accumulate from coarse to fine; wider kernels get weight^level
     vector<D> w(nl); D sum=0; for(int i=0;i<nl;i++){ w[i]=pow(0.72*bloomSpread,i); sum+=w[i]; }
     for(int i=nl-2;i>=0;i--){ auto&s=lv[i+1];auto&d=lv[i]; float ks=1,kd=w[i]; if(i==nl-2){ for(auto&x:s.d)x*=w[nl-1]; } par(3*d.h,[&](int j){ int k=j/d.h,y=j%d.h; ispc::up2_row(s.d.data()+(size_t)k*s.w*s.h,s.w,s.h,d.d.data()+(size_t)k*d.w*d.h,d.w,d.h,y,kd,ks); }); }
