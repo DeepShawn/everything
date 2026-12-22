@@ -113,15 +113,17 @@ export void bake_gal(uniform unsigned int64 i0,uniform int n,uniform Star out[],
       x+=d.x*turb; z+=d.z*turb; y+=d.y*turb*0.09f; r=sqrt(x*x+z*z); th=atan2(z,x); }
     float tau=dustf(r,th,b.pitch); if(rnd(id,30)<0.0025f&&u>0.13f){ c=c*(4.0f+18.0f*rnd(id,31)*rnd(id,31)); }
     out[i].x=x; out[i].y=y; out[i].z=z; out[i].c=enc(c,tau); } }
-struct GalP { const Star *s; float weight; float cen[3]; float R[9]; float size; float ang; float dustk; float vel[3]; float shutter; float nearfade; float cap; float core; float giant;  int only; float gnew; float warp; };
+struct GalP { const Star *s; float weight; float cen[3]; float R[9]; float size; float ang; float dustk; float vel[3]; float shutter; float nearfade; float cap; float core; float giant;  int only; float gnew; float warp; float shear; };
 export void k_gal(uniform unsigned int64 i0,uniform int n,const uniform GalP &p,const uniform View &v,uniform Splats &o){
   uniform float ca=cos(p.ang),sa=sin(p.ang); const uniform Star * uniform S=p.s+i0; // camera height above the disc plane, in galaxy frame
   uniform vec3 cp=(UV3(v.cam.pos)-UV3(p.cen))*(1.0f/p.size); uniform float cy=p.R[3]*cp.x+p.R[4]*cp.y+p.R[5]*cp.z;
+  uniform float cgx=p.R[0]*cp.x+p.R[1]*cp.y+p.R[2]*cp.z; uniform float cgz=p.R[6]*cp.x+p.R[7]*cp.y+p.R[8]*cp.z; uniform float cx0=ca*cgx+sa*cgz; uniform float cz0=ca*cgz-sa*cgx;
   uniform float *uniform base=(uniform float * uniform)S;
   for(uniform int i=0;i<n;i+=programCount){ float x,y,z,cf; aos_to_soa4(&base[i*4],&x,&y,&z,&cf); if(i+programIndex>=n) continue; uint c8=(uint)intbits(cf); uint id=(uint)(i0+i+programIndex); uint gh0=hashu(id*0x632BE5ABU+77U); if(p.only!=0&&((gh0&4095U)!=0)&&((gh0&511U)!=0||p.gnew<=0)) continue; /* second pass: the resolved stars alone */
+    if(p.shear>0){ /* far away: each height slides a little on its own, the thin layer keeps its shape */ float ww=p.shear*smooth(0.05f,0.13f,sqrt(x*x+z*z)); float a1=9.0f*x-6.0f*z+1.7f; float a2=5.0f*z+11.0f*x; float b1=sin(y*250.0f)*0.0085f+sin(y*590.0f+3.0f*x)*0.0040f; float b2=sin(y*330.0f+4.0f*z)*0.0070f+sin(y*820.0f-5.0f*x)*0.0035f; x+=ww*(cos(a1)*b1-sin(a2)*b2); z+=ww*(sin(a1)*b1+cos(a2)*b2); }
     if(p.warp>0){ /* dust and arms were drawn on the plane; seen from inside the layer they would stand like walls. Shear every height differently, and they are smoke again */
       float s1=sin(y*230.0f+x*41.0f+z*17.0f); float s2=sin(2.1f-y*190.0f+x*23.0f-z*47.0f); float s3=sin(y*520.0f+x*93.0f-z*71.0f+s1*1.3f); float s4=sin(0.7f-y*610.0f-x*67.0f+z*101.0f+s2*1.5f); float s5=sin(y*1290.0f+x*190.0f+z*77.0f+s3*1.8f); float s6=sin(4.0f-y*1170.0f+z*210.0f-x*59.0f+s4*1.8f);
-      x+=p.warp*(0.0120f*s1+0.0062f*s3+0.0030f*s5); z+=p.warp*(0.0120f*s2+0.0062f*s4+0.0030f*s6); }
+      float ww=p.warp*smooth(0.10f,0.24f,sqrt(x*x+z*z))*smooth(0.72f,0.30f,sqrt(sqr(x-cx0)+sqr(y-cy)+sqr(z-cz0))); x+=ww*(0.0120f*s1+0.0062f*s3+0.0030f*s5); z+=ww*(0.0120f*s2+0.0062f*s4+0.0030f*s6); }
     float X=ca*x-sa*z, Z=sa*x+ca*z;
     vec3 c=V3(D8(0),D8(8),D8(16)); c=c*c*c*16.0f; float Lr=min(dot(c,V3(0.3333f)),2.0f); float tau=(float)(int)(c8>>24)*(1.0f/40.0f);
     // rotate to world
