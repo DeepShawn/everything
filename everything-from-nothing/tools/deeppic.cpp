@@ -1,0 +1,7 @@
+// deeppic orbit.bin outdir W H maxit rad... : scouting pictures of the zoom centre at several radii
+#include "../src/deep.h"
+int g_frame=0;
+int main(int c,char**a){ Deep d; if(!d.load(a[1]))return 1; string dir=a[2]; int W=atoi(a[3]),H=atoi(a[4]);  for(int k=6;k<c;k++){ D r=atof(a[k]); auto t0=std::chrono::steady_clock::now(); d.table(r*2.1); d.p.maxit=r>1e-3?4000:r>1e-6?16000:atoi(a[5]); int SS=2,w=W*SS,h=H*SS; vector<float> mu(w*h),de(w*h),an(w*h); par(h,[&](int y){ ispc::deep_pic(d.p,r,w,h,y,&mu[y*w],&de[y*w],&an[y*w]); }); vector<uint8_t> o(3*W*H); D L=0.8; 
+    vector<float> s; for(int i=0;i<w*h;i+=37)if(mu[i]>=0)s.push_back(mu[i]); std::sort(s.begin(),s.end()); D m0=s.empty()?0:s[s.size()/50],m1=s.empty()?1:s[s.size()*49/50];
+    par(H,[&](int y){ for(int x=0;x<W;x++){ D q[3]={0,0,0}; for(int j=0;j<SS;j++)for(int i=0;i<SS;i++){ int o_=(y*SS+j)*w+x*SS+i; if(mu[o_]<0)continue; D px=de[o_]*hypot((x*2.0/W-1)*W/H,1-y*2.0/H)*H*0.5; D e=cl(pow(px*0.6,0.35)); D lt=0.5+0.5*cos(an[o_]-L); D v=pow(cl((mu[o_]-m0)/(m1-m0)),0.6); D cyc=0.5+0.5*sin(v*18); D g=e*(0.25+0.75*lt); q[0]+=g*(0.10+1.0*cyc*v+0.3*v); q[1]+=g*(0.12+0.62*cyc*v+0.25*v); q[2]+=g*(0.30+0.25*(1-cyc)*v+0.2*v); } for(int k=0;k<3;k++)o[3*(y*W+x)+k]=255*pow(cl(q[k]/(SS*SS)),1/2.2); } });
+    char b[512]; snprintf(b,512,"%s/%02d_%s.ppm",dir.c_str(),k-6,a[k]); FILE*f=fopen(b,"wb"); fprintf(f,"P6 %d %d 255\n",W,H); fwrite(o.data(),1,o.size(),f); fclose(f); fprintf(stderr,"%s %.2fs  mu %.0f..%.0f\n",a[k],std::chrono::duration<D>(std::chrono::steady_clock::now()-t0).count(),m0,m1); } }

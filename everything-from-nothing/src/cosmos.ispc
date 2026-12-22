@@ -23,13 +23,9 @@ export void k_burst(uniform uint i0,uniform int n,const uniform BurstP &p,const 
     float g1,g2,g3,g4; gauss2(id,1,g1,g2); gauss2(id,2,g3,g4); float z=g3*0.012f; x+=g1*0.0025f; y+=g2*0.0025f; vec3 c;
     if(p.R<=0){ // the characters hover, breathing
       float b=pnoise(V3(x*2.1f,y*2.1f,p.t*0.8f)); x+=b*0.012f; y+=pnoise(V3(x*2.1f+9.0f,y*2.1f,p.t*0.8f+4))*0.012f; float q=1-p.suck; x*=q; y*=q; z*=q; c=V3(1.0f,0.96f,0.9f)*p.glow; if(rnd(id,5)<0.06f){ x+=g1*0.10f; y+=g2*0.10f; z+=g4*0.10f; c=c*0.7f; } }
-    else { float tj=(rnd(id,11)-0.5f)*p.shutter; float R=p.R+p.V*tj; vec3 dir=normalize(V3(x*0.22f+g1*0.62f,y*0.30f+g2*0.62f,g4*0.62f)); float u=rnd(id,6); float kind=rnd(id,12); float sp,hot;
-      vec3 wv=dir+V3(pnoise(dir*2.2f),pnoise(dir*2.2f+V3(9.0f,0,0)),pnoise(dir*2.2f+V3(0,9.0f,0)))*0.35f; float a=1-abs(pnoise(wv*3.1f+V3(1.7f,0,0))), a2=1-abs(pnoise(wv*7.7f+V3(0,5.3f,0))), a3=1-abs(pnoise(wv*19.0f)); float fing=a*a*a*a*(0.35f+0.65f*a2*a2*a2)*(0.55f+0.45f*a3*a3);
-      if(kind<0.62f){ sp=(0.42f+0.75f*fing)*(1-0.10f*u*u-0.16f*fing*rnd(id,13)); hot=fing; }            // shell with Rayleigh-Taylor fingers
-      else if(kind<0.90f){ sp=0.50f*pow(u,0.45f)*(0.5f+0.9f*a2*a2); hot=0.35f*a2*a2; }                     // turbulent interior
-      else { uint sid=h%9000U; vec3 sd=normalize(V3(rnd(sid,1)-0.5f,rnd(sid,2)-0.5f,rnd(sid,3)-0.5f)); dir=sd; sp=(0.55f+1.5f*rnd(sid,4))*(1-0.16f*u*(0.3f+rnd(sid,5))); x*=0.25f; y*=0.25f; hot=1.4f*(1-u)*(1-u); } // sparks with tails
-      vec3 q=V3(x,y,z)*(1+0.12f*R)+dir*(sp*R); if(kind<0.90f){ vec3 s=q*(1.5f/(0.5f+R))+V3(3.1f); float k=p.turb*R; q=q+V3(pnoise(s*2.0f),pnoise(s*2.0f+V3(17.0f,0,0)),pnoise(s*2.0f+V3(0,31.0f,0)))*(k*0.22f)+V3(pnoise(s*6.5f),pnoise(s*6.5f+V3(17.0f,0,0)),pnoise(s*6.5f+V3(0,31.0f,0)))*(k*0.085f); }
-      x=q.x;y=q.y;z=q.z; float T=1500.0f+p.heat*(0.20f+1.0f*hot); c=blackbody(T)*(p.fade*(0.10f+2.6f*hot*hot)); }
+    else { float tj=(rnd(id,11)-0.5f)*p.shutter; float R=p.R+p.V*tj; float u=rnd(id,6); uint sid=h%6500U; vec3 sd=normalize(V3(rnd(sid,1)-0.5f,rnd(sid,2)-0.5f,rnd(sid,3)-0.5f)); float cl_=rnd(sid,7); float sp=(0.55f+0.95f*rnd(sid,4)*rnd(sid,8)); float len_=0.05f+0.30f*cl_*cl_; vec3 q=sd*(R*sp*(1-len_*u*u)); 
+      vec3 s=q*(1.7f/(0.5f+R))+V3(3.1f); q=q+V3(pnoise(s*2.0f),pnoise(s*2.0f+V3(17.0f,0,0)),pnoise(s*2.0f+V3(0,31.0f,0)))*(p.turb*R*0.10f); x=q.x+g1*0.0015f*R; y=q.y+g2*0.0015f*R; z=q.z+g3*0.0015f*R;
+      float hot=(1-u)*(1-u); float T=1500.0f+p.heat*(0.15f+0.95f*hot*rnd(sid,9)); c=blackbody(T)*(p.fade*(0.05f+5.0f*hot*hot)*(0.10f+6.0f*pow(rnd(sid,10),9.0f))); }
     emit(o,v,V3(x,y,z),c*p.weight,hashu(h+(uint)v.frame*0x7F4A7C15U)); } }
 
 // ---------------------------------------------------------------- N-body dark-matter sheet (8 samples per Lagrangian cell)

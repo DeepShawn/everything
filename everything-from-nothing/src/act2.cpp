@@ -1,6 +1,7 @@
 // act2.cpp -- 0:30-0:48. "Three begets all things": the characters explode, cool into a cosmic web, a halo becomes a galaxy.
 #include "film.h"
 #include "cosmos_ispc.h"
+#include "nova_ispc.h"
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -21,9 +22,11 @@ void act2(D t,Frame&f,ispc::Grade&g){
   D S=f.H/1080.0,px2=S*S; D u=t-T_BANG; g.bars=0.128f*(u<0?1:1-eo(0,0.45,u,4)); g.vignette=0.30f; g.bloom=0.13f; g.ca=0.0018f; const D sh=0.9/FPS;
   SP.begin(f.W,f.H);
   // ---- characters / ejecta
-  if(u<3.6){ txt_init(); ispc::BurstP p; memset(&p,0,sizeof p); p.t=t; p.txt=TXT.data(); p.mask=(1<<20)-1; ispc::Cam cam=look(u<0?V(0.10*sin(u*0.7),0.05*sin(u*0.9),4.8-0.45*ss(-1.5,0,u)):V(1.6*sin(u*0.5),0.7*sin(u*0.6),mix(4.35,7.6,eo(0,0.7,u,3))-2.3*ss(0.6,2.6,u)),V(0,0,0),u<0?40:mix(40,58,eo(0,0.5,u,3)),u>0?0.22*u:0,4.6,0); D shake=u>0?0.05*exp(-u*2.6):0; cam.pos[0]+=shake*sin(u*113);cam.pos[1]+=shake*sin(u*131+1); ispc::View v=view(cam,f); 
+  if(u<3.6){ txt_init(); ispc::BurstP p; memset(&p,0,sizeof p); p.t=t; p.txt=TXT.data(); p.mask=(1<<20)-1; ispc::Cam cam=look(u<0?V(0.10*sin(u*0.7),0.05*sin(u*0.9),4.8-0.45*ss(-1.5,0,u)):V(1.6*sin(u*0.5),0.7*sin(u*0.6),mix(4.35,7.6,eo(0,0.7,u,3))-2.3*ss(0.6,2.6,u)),V(0,0,0),u<0?40:mix(40,58,eo(0,0.5,u,3)),u>0?0.30*u:0,4.6,0); D shake=u>0?0.09*exp(-u*2.8):0; cam.pos[0]+=shake*sin(u*113);cam.pos[1]+=shake*sin(u*131+1); ispc::View v=view(cam,f); 
     uint64_t N=(uint64_t)((u<0?24e6:110e6)*g_q*px2)+400000; if(u<0){ p.R=0; p.suck=0.985*ei(-0.22,0,u,3); D gl=0; const D on[4]={-1.5,-1.25,-1.0,-0.75}; gl=lin(on[0],on[0]+0.1,u); p.glow=1.0+2.5*ei(-0.4,0,u,3); p.weight=2.0*330000*px2/N*gl; p.fade=ss(-1.55,-0.60,u); D rev=mix(-2.6,2.7,lin(-1.5,-0.72,u)); (void)rev; g.exposure=ss(-1.5,-0.9,u); g.streak=0.03; }
-    else { D k=1.25; p.R=7.5*(1-exp(-k*u))/k+0.02; p.V=7.5*exp(-k*u); p.shutter=sh; p.turb=0.55*ss(0,0.8,u); p.heat=24000*exp(-u*1.55)+1500; p.weight=0.30*f.W*f.H/N*(1+4*exp(-u*5))*(1+0.55*p.R*p.R); p.fade=(1-ss(1.5,3.0,u)); g.streak=0.04+0.22*exp(-u*4); }
+    else { D R=0.05+5.0*(1-exp(-1.7*u))+1.9*u, Rv=8.5*exp(-1.7*u)+1.9; p.R=R; p.V=Rv; p.shutter=sh; p.turb=0.4*ss(0,0.8,u); p.heat=30000*exp(-u*1.45)+1500; p.weight=0.085*f.W*f.H/N*(1+4*exp(-u*5))*(1+0.42*R*R); p.fade=(1-ss(0.9,2.3,u)); g.streak=0.03+0.25*exp(-u*4); g.ca=0.0018+0.030*exp(-u*4.0); 
+      ispc::NovaP q; memset(&q,0,sizeof q); q.cam=cam; q.W=f.W;q.H=f.H;q.frame=g_frame; q.steps=(int)(110*min(1.0,0.35+g_q)); q.R=R; q.t=u; q.spin=0; q.fine=1; q.heat=34000*exp(-u*1.55)+900; D fd=1-ss(1.6,3.3,u); q.gain=(6.6+30*exp(-u*5.0))*fd; q.dust=1.25*ss(0.05,0.5,u)*(1-ss(2.2,3.3,u)); q.core=(1.2+18*exp(-u*6))*fd*(1-ss(0.8,1.8,u)); q.shaft=(0.55+1.6*exp(-u*3.5))*fd*(1-ss(1.0,2.0,u)); q.ring=6.5*exp(-u*2.2)*ss(0.0,0.05,u); q.ringR=R*1.35+0.9*u; q.ringW=0.035+0.05*R; V rn=norm(V(0.22,0.93,0.36)); q.ringn[0]=rn.x;q.ringn[1]=rn.y;q.ringn[2]=rn.z;
+      tiles(f.W,f.H,32,16,[&](int a,int b,int c,int e){ ispc::nova_tile(q,a,b,c,e,f.c.data()); }); }
     SP.run(N,[&](uint32_t a,int n,ispc::Splats&o){ ispc::k_burst(a,n,p,v,o); }); }
   // ---- cosmic web (N-body)
   V gp=gpos(t),gt=gtgt(t); V gv=(gpos(t+0.004)-gpos(t-0.004))*(1/0.008); D roll=kf(t,{{32,0.8},{37,-0.25},{42,-0.42},{46.5,0.14},{49.6,-0.16},{52,0}}); D tilt=0.42; auto toW=[&](V p){return V(p.x*cos(tilt)-p.y*sin(tilt),p.x*sin(tilt)+p.y*cos(tilt),p.z);}; V wp=toW(gp),wt=toW(gt),wv=toW(gv); V up=toW(V(0,1,0));
@@ -36,5 +39,6 @@ void act2(D t,Frame&f,ispc::Grade&g){
     uint64_t N=min(GN,(uint64_t)(GN*min(1.0,g_q*mix(px2,1,0.15)))); D fpx=cam.focal*0.5*f.H; p.weight=0.62*fpx*fpx/N*ss(40.4,43.0,t)*(1+2.0*warp); SP.run(N,[&](uint32_t a,int n,ispc::Splats&o){ ispc::k_gal(a,n,p,v,o); }); g.streak=0.02+0.06*warp; g.ca=0.0018+0.016*warp; }
   if(t>T_WARP-0.8){ D w=t-T_WARP+0.8,e=ei(0,2.8,w,1.6); ispc::WarpP p; memset(&p,0,sizeof p); p.t=w*w*0.35+w*0.2; p.len=0.05+9.0*e*e; p.speed=0.55; p.twist=0.35+1.6*e; p.open=1.0; p.spin=0.5*w*w; uint64_t N=(uint64_t)(40e6*g_q*px2)+300000; p.weight=5.0*f.W*f.H/N*ss(0,1.2,w)*(0.6+2.4*e); SP.run(N,[&](uint32_t a,int n,ispc::Splats&o){ ispc::k_warp(a,n,p,v,o); }); g.bloom=0.13+0.12*e; }
   SP.end(f,1.0f);
-  if(u<0){ g.flash=60*exp(-(t-T_MERGE)*16); } else g.flash=60*exp(-u*24)+ (t>T_PLANET-0.30?50*ei(T_PLANET-0.30,T_PLANET,t,5):0);
+  note(f,"n_web",t,35.2,39.2); note(f,"n_gal",t,43.6,47.2);
+  if(u<0){ g.flash=60*exp(-(t-T_MERGE)*16); } else g.flash=60*exp(-u*50)+ (t>T_PLANET-0.30?50*ei(T_PLANET-0.30,T_PLANET,t,5):0);
 }

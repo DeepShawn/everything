@@ -25,4 +25,5 @@ void act5(D t,Frame&f,ispc::Grade&g){
   if(t>151.4){ p.hover=1; D e=kf(t,{{151.4,log(0.30)},{153,log(0.022)},{154.6,log(3.5e-5)},{155.7,log(2.5e-8)},{156,log(2e-9)}}); p.eps=exp(e); }
   int x0=0,x1=f.W,y0=0,y1=f.H; if(p.hover&&p.eps<0.01){ D sa=2.7*sqrt(p.eps); D rad=sa*p.cam.focal*f.H*0.5+3; x0=max(0.0,f.W/2-rad);x1=min((D)f.W,f.W/2+rad+1);y0=max(0.0,f.H/2-rad);y1=min((D)f.H,f.H/2+rad+1); D area=(x1-x0)*(y1-y0)/(D)(f.W*f.H); p.spp=min(48.0,p.spp/max(area,1e-6)); if(p.spp<4)p.spp=4; }
   tiles(x1-x0,y1-y0,32,16,[&](int a,int b,int c,int d){ ispc::hole_tile(p,x0+a,y0+b,x0+c,y0+d,f.c.data()); });
+  note(f,"n_hol",t,130.0,134.5); note(f,"n_fal",t,151.6,155.0);
 }
