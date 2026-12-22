@@ -62,11 +62,11 @@ static inline float sheetH(const uniform SheetP &p,float x,float z,float &crest)
   return y; }
 export void k_sheet(uniform uint i0,uniform int n,const uniform SheetP &p,const uniform View &v,uniform Splats &o){
   uniform float NL=(uniform float)(1<<min(p.k,24)); uniform float s1=p.spacing0; // child spacing
-  uniform float halfspan=NL*0.5f; uniform float lnr=log(p.rowspan);
+  uniform float halfspan=NL*0.5f; uniform float pc=p.spread+(2*s1-p.spread)*p.split; // distance between pairs
   foreach(i=0...n){ uint id=i0+i; float w=p.weight; float z,x,l; float u=weyl(id,WB),q=rnd(id,1); float X=p.X; bool up=false;
-    if(p.logsample>0){ // aim at the undisplaced plane through a random screen point, then snap to the nearest line
+    if(p.logsample>0){ // aim at the undisplaced plane through a random screen point, then snap to the nearest line, where it is at this moment of the split
       uniform float asp=(uniform float)v.W/v.H; float sx=(q*2-1)*asp*1.25f, sy=(u*2-1)*1.3f; vec3 rd=UV3(v.cam.r)*sx+UV3(v.cam.u)*sy+UV3(v.cam.f)*v.cam.focal;
-      float py=0; if(rd.y>-0.004f){ if(p.skyw<=0||rd.y<0.004f) continue; up=true; py=p.sky; } float tt=(py-v.cam.pos[1])/rd.y; if(tt<=0) continue; if(tt*v.cam.focal>p.X*1.6f) continue; x=v.cam.pos[0]+rd.x*tt; z=v.cam.pos[2]+rd.z*tt; l=floor(z/s1+halfspan); if(l<0||l>=NL||abs(x)>p.X) continue; }
+      float py=0; if(rd.y>-0.004f){ if(p.skyw<=0||rd.y<0.004f) continue; up=true; py=p.sky; } float tt=(py-v.cam.pos[1])/rd.y; if(tt<=0) continue; if(tt*v.cam.focal>p.X*1.6f) continue; x=v.cam.pos[0]+rd.x*tt; z=v.cam.pos[2]+rd.z*tt; float jj=z/pc+NL*0.25f; float j=floor(jj); l=2*j+(jj-j>0.5f?1.0f:0.0f); if(l<0||l>=NL||abs(x)>p.X) continue; }
     else { l=floor(u*NL); x=(q*2-1)*X; w*=smooth(0,0.02f,1-abs(q*2-1)); }
     float zc=(l+0.5f-halfspan)*s1, zp=(floor(l*0.5f)+0.5f-halfspan*0.5f)*(p.spread); z=mix(zp,zc,p.split);
     bool cross=false; float zz=z; if(up) w*=p.skyw;
