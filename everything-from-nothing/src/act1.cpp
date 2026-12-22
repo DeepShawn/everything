@@ -14,7 +14,7 @@ static D body_rate(D t){ if(t<=T_INSP) return W0; D u=min((t-T_INSP)/(T_MERGE-T_
 const D DOUBLE_T[27]={0,1,2,2.5,3,3.5,4,4.25,4.5,4.75,5,5.25,5.5,5.75,6,6.25,6.5,6.75,7,7.25,7.5,7.75,8,8.25,8.5,8.75,9};
 static ispc::Cam cam1(D t){
   if(t<T_TWO){ // approach the pixel, whip back, drift round the string
-    D dist=t<T_ONE? 40*pow(0.16/40,ei(2.2,T_ONE,t,1.25)) : mix(0.16,kf(t,{{6,4.9},{7.4,4.4},{9.4,2.9},{10.7,3.3},{12,5.0}}),eo(T_ONE,T_ONE+0.8,t,4));
+    D dist=t<T_ONE? 40*pow(0.16/40,ei(2.2,T_ONE,t,1.25)) : mix(1.7,kf(t,{{6,4.9},{7.4,4.4},{9.4,2.9},{10.7,3.3},{12,5.0}}),eo(T_ONE,T_ONE+0.8,t,4));
     D yaw=kf(t,{{6.4,0},{8.2,0.62},{9.9,-0.85},{11.2,-0.12},{12,0}}), el=kf(t,{{6,0},{7.6,0.10},{9.7,0.36},{12,0.38}});
     V p(sin(yaw)*cos(el)*dist,sin(el)*dist,cos(yaw)*cos(el)*dist); return look(p,V(0,0,0),40,kf(t,{{6,0},{9,0.14},{10.6,-0.12},{12,0}}),dist,ss(7,8.6,t)*26); }
   if(t<T_THREE){ D u=t-T_TWO; // front view of "two", sink to the surface, fly, then soar
@@ -23,24 +23,34 @@ static ispc::Cam cam1(D t){
   D u=t-T_THREE; D el=kf(u,{{0,0.60},{2,0.26},{4,0.38},{6.3,1.48},{8,1.30},{10,0.98}}), dist=kf(u,{{0,8.2},{2,6.1},{4,6.3},{6.3,9.0},{8.3,7.4},{9.95,3.2}}), yaw=u<6.3?kf(u,{{0,0.55},{2.7,1.9},{6.3,6.12}}):kf(u,{{6.3,6.12},{8,6.26},{10,6.66}});
   V p(sin(yaw)*cos(el)*dist,sin(el)*dist,cos(yaw)*cos(el)*dist); D q=ei(8.0,10,u,3)*0.03; p=p+V(sin(u*71)*q,sin(u*83+1)*q,sin(u*97+2)*q); return look(p,V(0,0.1,0),40,kf(u,{{0,-0.05},{3,0.10},{6.3,0},{10,-0.25}}),dist,24); }
 
+// "inside it, everything": the pixel turns out to be a screen running this film; we fall into it, into the core of its galaxy, until its own pixels appear, and into one of those
+static D psize(D t){ return pow(10,kf(t,{{2.2,0.176},{3.0,0.60},{3.7,1.32},{4.2,1.86},{4.7,2.30},{5.1,2.62},{5.42,3.02},{5.66,3.62},{5.85,4.55},{6.0,5.65}})); } // its edge, px at 1080p
+static D preel(D t){ return t<5.15? 8+149*(floor((t-3.7)*20+1e-6)/20)/1.45 : 42.6+(t-5.15)*5.0; } // which second of the film is on that screen (mix.py uses the same function)
+static void pixel(D t,Frame&f,ispc::Grade&g){ g.bloom=0.10f; if(t<0.5)return; const int TS=216; static const uint8_t*TH=0; static int TN=-1; if(TN<0){ TN=0; if(!access((g_dir+"thumbs.bin").c_str(),R_OK)){ size_t sz; TH=(const uint8_t*)mapfile(g_dir+"thumbs.bin",&sz); TN=sz/(TS*TS*3); } }
+  const D S=f.H/1080.0,sh=0.9/FPS,s0=psize(t); const D on=TN>100?ss(16,44,s0):0, br=1.6+0.6*exp(-(t-0.5)*3)+3.0*ss(5.7,5.95,t);
+  static vector<float> L[4]; static int have=-1; const int id=TN>0?max(0,min(TN-1,(int)(preel(t)*15))):0; if(on>0&&have!=id){ have=id; const uint8_t*I=TH+(size_t)id*TS*TS*3; L[0].resize(TS*TS*3); for(int i=0;i<TS*TS*3;i++){ D z=I[i]/255.0; L[0][i]=(0.30*z*z+0.95*z*z*z)*2.1+0.02; }
+    for(int l=1;l<4;l++){ int n=TS>>l; L[l].resize(n*n*3); for(int y=0;y<n;y++)for(int x=0;x<n;x++)for(int c=0;c<3;c++){ const float*q=&L[l-1][(2*y*2*n+2*x)*3+c]; L[l][(y*n+x)*3+c]=.25f*(q[0]+q[3]+q[6*n]+q[6*n+3]); } } }
+  const int ns=t>5.0?28:6; const D W=f.W,H=f.H; vector<D> sz(ns); for(int j=0;j<ns;j++) sz[j]=max(psize(t+((j+.5)/ns-.5)*sh),1.5)*S; const D mx=*std::max_element(sz.begin(),sz.end()); const int y0=max(0,(int)(H*.5-mx*.51-1)),y1=min(f.H,(int)(H*.5+mx*.51+2)),x0=max(0,(int)(W*.5-mx*.51-1)),x1=min(f.W,(int)(W*.5+mx*.51+2)); const D wc=ss(5.52,5.80,t), lift=1+0.9*ss(5.1,5.4,t)+1.6*ss(5.5,5.85,t), dimn=1-0.82*ss(5.66,5.90,t);
+  par(y1-y0,[&](int j0){ int y=y0+j0; for(int x=x0;x<x1;x++){ D C[3]={0,0,0}; for(int j=0;j<ns;j++){ const D s=sz[j],cp=s/TS; const D ex=(x+.5-W*.5),ey=(y+.5-H*.5); D off=0.5*cp; // the centre of cell 108,108 stays in the middle of the frame
+        D ax=min(ex+.5,s*.5-off)-max(ex-.5,-s*.5-off),ay=min(ey+.5,s*.5-off)-max(ey-.5,-s*.5-off); if(ax<=0||ay<=0)continue; D cov=min(ax,1.0)*min(ay,1.0); if(on<=0){ for(int c=0;c<3;c++)C[c]+=cov*br; continue; }
+        int l=cp<0.30?3:(cp<0.60?2:(cp<1.2?1:0)); const int n=TS>>l; const D cl_=s/n; D c3[3]={0,0,0}; const int tp=cl_<2.2?2:1; for(int q=0;q<tp*tp;q++){ D U=(ex+((q%tp)+.5)/tp-.5+off)/s*n+n*.5,V_=(ey+((q/tp)+.5)/tp-.5+off)/s*n+n*.5; int iu=max(0,min(n-1,(int)floor(U))),iv=max(0,min(n-1,(int)floor(V_))); const float*T=&L[l][(iv*n+iu)*3]; D w=1; if(l==0&&cp>2.0){ D g_=0.17*ss(2.0,7.0,cp),d=max(fabs(U-iu-.5),fabs(V_-iv-.5)); w=cl(((.5-.5*g_)-d)*cp+.5)/((1-g_)*(1-g_)); w=mix(w,min(w,1.0),wc); }
+          D k=(l==0&&iu==108&&iv==108)?wc:0; for(int c=0;c<3;c++) c3[c]+=w*mix((D)T[c]*dimn,(br*1.9+1.5)/lift,k); }
+        for(int c=0;c<3;c++) C[c]+=cov*mix(br,c3[c]*lift/(tp*tp),on); }
+      for(int c=0;c<3;c++) f.p(c)[(size_t)y*f.W+x]+=C[c]/ns; } }); g.vignette=0.5f*(1-ss(5.3,5.6,t)); g.bloom=0.10f+0.09f*ss(5,5.6,t); g.sat=1+0.30*ss(5,5.3,t); g.contrast=1+0.14*ss(5,5.3,t); }
+
 void act1(D t,Frame&f,ispc::Grade&g){
   D S=f.H/1080.0; D px2=S*S; ispc::Cam cam=cam1(t); ispc::View v=view(cam,f); g.bars=0.128f; g.bloom=0.12f; g.streak=0.0f; g.vignette=0.5f;
   const float white[3]={0.93f,0.94f,0.96f}, dim[3]={0.50f,0.53f,0.58f};
   SP.begin(f.W,f.H);
-  if(t<T_ONE+0.02){ // --- the pixel itself: an area light, integrated analytically by dense sampling
-    D dist=len(V(cam.pos[0],cam.pos[1],cam.pos[2])); D fp=cam.focal*0.5*f.H; D half=max(0.0200*fp/dist,0.5*S*1.5); D cx=f.W*.5,cy=f.H*.5; D on=t<0.5?0:1; D br=(1.6+0.6*exp(-(t-0.5)*3)+3.0*ss(5.85,6.0,t))*on;
-    // "inside it, everything": as we close in, the pixel turns out to be a screen, running the whole film in two and a half seconds
-    static const uint8_t*TH=0; static int TN=-1; if(TN<0){ TN=0; if(!access((g_dir+"thumbs.bin").c_str(),R_OK)){ size_t sz; TH=(const uint8_t*)mapfile(g_dir+"thumbs.bin",&sz); TN=sz/(216*216*3); } }
-    D kI=TN>100?ss(3.0,9.0,half/S)*(1-ss(5.84,5.97,t)):0; const uint8_t*I=TH+(size_t)max(0,min(TN-1,(int)(mix(8.0,157.0,pow(cl((t-3.7)/(5.95-3.7)),1.0))*15)))*216*216*3;
-
-    int x0=floor(cx-half-1),x1=ceil(cx+half+1),y0=floor(cy-half-1),y1=ceil(cy+half+1); for(int y=max(y0,0);y<min(y1+1,f.H);y++)for(int x=max(x0,0);x<min(x1+1,f.W);x++){ D ox=cl(min(x+1.0,cx+half)-max((D)x,cx-half)),oy=cl(min(y+1.0,cy+half)-max((D)y,cy-half)); D C[3]={br,br,br}; if(kI>0){ D c[3]={0,0,0}; for(int q=0;q<4;q++){ D uu=(x+0.25+0.5*(q&1)-cx+half)/(2*half),vv=(y+0.25+0.5*(q>>1)-cy+half)/(2*half); int iu=max(0,min(215,(int)(uu*216))),iv=max(0,min(215,(int)(vv*216))); const uint8_t*T=I+(iv*216+iu)*3; for(int e=0;e<3;e++){ D z=T[e]/255.0; c[e]+=0.25*(0.30*z*z+0.95*z*z*z); } } for(int e=0;e<3;e++) C[e]=mix(br,c[e]*2.1+0.02,kI); }
-      for(int k=0;k<3;k++)f.p(k)[y*f.W+x]+=ox*oy*C[k]; }
-    g.bloom=0.10f; }
-  if(t>=T_ONE&&t<T_TWO){ ispc::StringP p; memset(&p,0,sizeof p); D u=t-T_ONE; p.t=u; p.L=mix(0.04,3.2,eo(0,0.42,u,5)); p.thick=mix(0.020,0.0016,eo(0,0.35,u,4)); p.spinrate=1.1; p.strobe=0.45*ss(0.5,1.2,u); p.col[0]=p.col[1]=p.col[2]=1; p.endglow=2.0; 
+  if(t<T_ONE) pixel(t,f,g);
+  if(t>=T_ONE&&t<T_ONE+0.24){ // the white pixel that filled the screen falls shut into a line: the character for "one"
+    const D u=t-T_ONE,sh=0.9/FPS; auto hh=[&](D u){ return 1.0*S+560*S*pow(1-cl(u/0.17),2.5); }; const D a=hh(u-sh*.5),b=hh(u+sh*.5),I=(9.5+3*ss(0.03,0.15,u))*(1-ss(0.15,0.24,u)),cy=f.H*.5; const D x0=f.W*.5*(1-ss(0.10,0.24,u)*0.0); (void)x0;
+    par(f.H,[&](int y){ D d=fabs(y+.5-cy),c=cl((max(a,b)-d+.5)/(fabs(a-b)+1)); if(c<=0)return; D v=d/max(1.0,max(a,b)); D k=I*c*(0.72+0.28*v*v); for(int q=0;q<3;q++){ float*o=f.p(q)+(size_t)y*f.W; for(int x=0;x<f.W;x++)o[x]+=k; } }); }
+  if(t>=T_ONE&&t<T_TWO){ ispc::StringP p; memset(&p,0,sizeof p); D u=t-T_ONE; p.t=u; p.L=3.2; p.thick=mix(0.010,0.0016,eo(0,0.35,u,4)); p.spinrate=1.1; p.strobe=0.45*ss(0.5,1.2,u); p.col[0]=p.col[1]=p.col[2]=1; p.endglow=2.0; 
     struct{D t;int m;D a;D d;} md[]={{0.5,1,0.66,0.8},{1.0,2,0.58,0.75},{1.5,3,0.50,0.75},{2.0,4,0.44,0.8},{2.5,5,0.40,0.8},{3.0,6,0.37,0.8},{3.5,7,0.34,0.8},{4.0,8,0.32,0.8},{4.5,9,0.30,0.8}}; D tot=0;
     for(auto&q:md){ D e=u<q.t?0:(1-exp(-(u-q.t)*14))*exp(-max(0.0,u-q.t-0.35)/q.d); e*=1-ss(5.2,5.9,u); p.amp[q.m]=q.a*e; tot+=p.amp[q.m]; }
     p.hue=ss(0.55,1.6,u)*(1-ss(5.15,5.7,u)); { D k=(u-0.5)/0.5,a=(k-floor(k))*0.5; if(u>0.5&&u<5.2){ p.pulse=6.4*a; p.pulsea=9*exp(-a*3.4); } }
-    uint64_t N=(uint64_t)(30e6*g_q*px2)+400000; D bright=1.7*(1+24.0*sat(tot*1.2)*(1-0.35*ss(5.1,5.8,u)))*(1+4*exp(-u*5)); p.weight=bright*1900*S*1.3/N; if(S<1)p.weight*=1; SP.run(N,[&](uint32_t a,int n,ispc::Splats&o){ ispc::k_string(a,n,p,v,o); }); g.streak=0.10f+0.6f*exp(-u*3.2); }
+    uint64_t N=(uint64_t)(30e6*g_q*px2)+400000; D bright=1.7*(1+24.0*sat(tot*1.2)*(1-0.35*ss(5.1,5.8,u)))*(1+4*exp(-u*5)); p.weight=bright*1900*S*1.3/N; if(S<1)p.weight*=1; SP.run(N,[&](uint32_t a,int n,ispc::Splats&o){ ispc::k_string(a,n,p,v,o); }); g.streak=(0.10f+0.6f*exp(-u*3.2))*ss(0.10,0.22,u); g.vignette=0.5f*ss(0.12,0.5,u); }
   if(t>=T_TWO&&t<T_MERGE+0.02){ D u=(t-T_TWO)/BEAT; int k=0; while(k<27&&u>=DOUBLE_T[k])k++; D since=(u-DOUBLE_T[max(k-1,0)])*BEAT; D dur=k<=3?0.42:(k<=6?0.24:0.12); D split=eo(0,dur,since,3.2);
     ispc::SheetP p; memset(&p,0,sizeof p); int kk=min(k,14); p.k=kk; p.split=k>14?1:split; D s0=0.95; p.spacing0=kk<=6?s0:s0*64/pow(2,kk); D prev=kk-1<=6?s0:s0*64/pow(2,kk-1); p.spread=kk==1?0:prev; p.t=t-T_TWO; 
     p.X=mix(3.2,70,ei(1.0,2.8,t-T_TWO,2)); p.logsample=k>=5; p.dcam=cam.pos[2]; p.rowspan=130; D asp=(D)f.W/f.H; p.tanh_=asp/cam.focal*1.35; p.camx=cam.pos[0]*0.6;
@@ -59,7 +69,7 @@ void act1(D t,Frame&f,ispc::Grade&g){
   SP.end(f,1.0f);
   if(t>T_MERGE-0.5&&t<T_MERGE+0.8){ g.flash=t<T_MERGE?60.0*ei(T_MERGE-0.30,T_MERGE,t,5):60.0*exp(-(t-T_MERGE)*16); g.bloom=0.12+0.2*ei(T_MERGE-0.5,T_MERGE,t,2); }
   // captions ------------------------------------------------------------
-  D cy=760; TX.draw(f,"px1",960,cy,1,white,t,0.9,2.7,0.06,0.5,0.3,0.05); TX.draw(f,"px1e",960,cy+48,1,dim,t,1.1,2.7,0.015,0.6,0.3,0.05); TX.draw(f,"px2",960,cy,1,white,t,3.05,5.0,0.06,0.5,0.35,0.05); TX.draw(f,"px2e",960,cy+48,1,dim,t,3.25,5.0,0.015,0.6,0.35,0.05);
+  D cy=760; TX.draw(f,"px1",960,cy,1,white,t,0.9,2.7,0.06,0.5,0.3,0.05); TX.draw(f,"px1e",960,cy+48,1,dim,t,1.1,2.7,0.015,0.6,0.3,0.05); TX.draw(f,"px2",960,cy,1,white,t,2.95,4.50,0.06,0.5,0.30,0.05); TX.draw(f,"px2e",960,cy+48,1,dim,t,3.10,4.50,0.015,0.5,0.30,0.05);
   auto cap=[&](const char*k,D in,D out){ TX.draw(f,k,960,994,0.9,white,t,in,out,0.12,0.8,0.7,0.05); TX.draw(f,string(k)+"e",960,1043,0.9,dim,t,in+0.35,out,0.02,0.8,0.7,0.05); };
   cap("d1",T_ONE+0.4,T_ONE+4.2); cap("d2",T_TWO+0.1,T_TWO+2.0); cap("d3",T_THREE+0.3,T_THREE+4.0);
   if(t>=T_TWO&&t<T_THREE+0.8){ D u=(t-T_TWO)/BEAT; int k=0; while(k<27&&u>=DOUBLE_T[k])k++; uint64_t n=1ull<<k; char b[64],c[64]; snprintf(b,64,"%llu",(unsigned long long)n); int l=strlen(b),o=0; for(int i=0;i<l;i++){ if(i&&(l-i)%3==0)c[o++]=','; c[o++]=b[i]; } c[o]=0; D a=ss(T_TWO+2.6,T_TWO+2.9,t)*(1-ss(T_THREE,T_THREE+0.7,t)); D big=k==27?1:0.8; float cc[3]={(float)(big*.95),(float)(big*.96),(float)(big*.98)}; TX.num(f,"monoL",c,960,957,0.86,cc,a,0.5); char e[32]; snprintf(e,32,"2^%d",k); TX.num(f,"mono",e,960,1032,0.72,dim,a,0.5); }

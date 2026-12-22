@@ -8,7 +8,7 @@ set -e; cd "$(dirname "$0")/.."; mkdir -p build out
 [ -f build/deep.bin ]   || build/film --bake deep 7168      # 43 decades of the Mandelbrot set on one log-polar strip
 # the film plays itself -- inside its first pixel, on the towers of the city, on 14,651 screens at the end -- so a rough cut has to exist before the real one
 [ -f build/thumbs.bin ] || { tools/draft.sh build/film 0 9360 4 384 216 0.4 build/draft.mp4 build/thumbs.tmp; mv build/thumbs.tmp build/thumbs.bin; }
-tools/render.sh build/film 0 9360; tools/thumbs.sh 9360; rm -f build/seg/00120.mkv build/seg/00240.mkv; tools/render.sh build/film 120 360; tools/render.sh build/film 9360 11280
+tools/render.sh build/film 0 9360; tools/thumbs.sh 9360; rm -f build/seg/00{000,120,240}.mkv; tools/render.sh build/film 0 360; tools/render.sh build/film 9360 11280
 python3 tools/scan.py 0 11280                               # look at every frame: dead blocks, frozen or missing frames
 build/film --bake curve > audio/zoom.csv; python3 audio/score.py; python3 audio/mix.py
 tools/finish.sh out/Everything_From_Nothing_1080p60.mp4 3900 h264 224

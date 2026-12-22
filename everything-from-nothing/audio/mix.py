@@ -86,9 +86,11 @@ mix=hp(mix,24,.6); mid=(mix[0]+mix[1])*.5; sid=(mix[0]-mix[1])*.5; sid=hp(np.sta
 pre=float(os.environ.get('DRIVE','1.0')); mix=mix*pre; e=follow(np.maximum(np.abs(mix[0]),np.abs(mix[1])),.010,.14); th=.52; gr=np.where(e>th,(th+(e-th)/1.8)/np.maximum(e,1e-9),1.0); mix=mix*gr.astype(np.float32)
 mix=lp(np.tanh(mix*.80)/.80,19000,.7); out=limiter(mix.astype(np.float32),truepeak(mix),db(-1.5),.004,.08); f=np.ones(N,np.float32); f[-int(.4*SR):]=np.linspace(1,0,int(.4*SR))**2; out*=f;
 # "inside it, everything": while the opening pixel runs the whole film (3.7-5.95 s), each picture is heard through a 1/30 s splinter of the finished score, cut from that same moment
-g_=int(SR/30); wn=np.hanning(g_); bl=np.zeros((2,int(2.25*SR)+g_),np.float32)
-for k in range(135): u_=k/135; i=int((8+149*u_)*SR); a_=int(k*SR/60); sg=out[:,i:i+g_]; bl[:,a_:a_+g_]+=sg/(np.sqrt((sg**2).mean())+.03)*wn*(.012+.15*u_**2.0)
-bl=hp(bl,170); q_=int(2.25*SR); bl[:,q_-int(.05*SR):q_]*=np.linspace(1,0,int(.05*SR)); i=int(3.7*SR); out[:,i:i+q_]+=bl[:,:q_]
+# (the same clock as preel() in act1.cpp: a montage at 20 pictures a second, then five seconds of film per second, falling into the galaxy)
+g_=int(SR/30); wn=np.hanning(g_); L_=2.27; bl=np.zeros((2,int(L_*SR)+g_),np.float32)
+for k in range(int(L_*60)):
+    t_=3.7+k/60; h_=int((t_-3.7)*20+1e-6)/20; m_=(8+149*h_/1.45+(t_-3.7-h_)) if t_<5.15 else 42.6+(t_-5.15)*5.0; u_=k/(L_*60); i=int(m_*SR); a_=int(k*SR/60); sg=out[:,i:i+g_]; bl[:,a_:a_+g_]+=sg/(np.sqrt((sg**2).mean())+.03)*wn*(.024+.070*u_**1.6+.22*u_**5)
+bl=hp(bl,120); q_=int(L_*SR); bl[:,q_-int(.02*SR):q_]*=np.linspace(1,0,int(.02*SR)); i=int(3.7*SR); out[:,i:i+q_]+=bl[:,:q_]; out[:,i:i+q_]=np.tanh(out[:,i:i+q_]/.8)*.8
 print('master %.1fs'%(time.time()-t0),flush=True)
 L,mom=lufs(out); print('integrated %.1f LUFS, peak %.2f dBFS, max momentary %.1f, crest %.1f dB, limiting >3dB %.1f%%'%(L,20*np.log10(np.abs(out).max()),mom.max(),20*np.log10(np.abs(out).max()/np.sqrt((out**2).mean())),100*np.mean(20*np.log10(np.maximum(1e-9,np.abs(mix).max(0)))>1.7)))
 def rowf(s):
